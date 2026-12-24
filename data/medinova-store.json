@@ -1,0 +1,1534 @@
+{
+  "adminSetupComplete": false,
+  "users": [
+    {
+      "id": "usr-672cc4cf85",
+      "name": "Amina Khatun",
+      "email": "amina.khatun@medinova.example",
+      "role": "patient",
+      "city": "Dhaka",
+      "savedDoctorIds": [
+        "dr-nusrat-jahan",
+        "dr-imran-khan"
+      ],
+      "provider": "google",
+      "createdAt": "2026-12-19T13:52:30.895Z"
+    },
+    {
+      "id": "pt-8821",
+      "name": "Amina Khatun",
+      "email": "amina.khatun0@medinova.example",
+      "role": "patient",
+      "city": "Dhaka",
+      "phone": "+880 1711-000000",
+      "bloodGroup": "O+",
+      "allergies": "None reported",
+      "savedDoctorIds": [
+        "dr-nusrat-jahan",
+        "dr-imran-khan"
+      ],
+      "provider": "email",
+      "createdAt": "2026-12-09T12:54:26.611Z"
+    },
+    {
+      "id": "pt-8790",
+      "name": "Rafiqul Islam",
+      "email": "rafiqul.islam1@medinova.example",
+      "role": "patient",
+      "city": "Dhaka",
+      "phone": "+880 1711-000000",
+      "bloodGroup": "A+",
+      "allergies": "None reported",
+      "savedDoctorIds": [
+        "dr-nusrat-jahan",
+        "dr-imran-khan"
+      ],
+      "provider": "email",
+      "createdAt": "2026-11-29T12:54:26.611Z"
+    },
+    {
+      "id": "pt-8744",
+      "name": "Sadia Afrin",
+      "email": "sadia.afrin2@medinova.example",
+      "role": "patient",
+      "city": "Chattogram",
+      "phone": "+880 1711-000000",
+      "bloodGroup": "O+",
+      "allergies": "None reported",
+      "savedDoctorIds": [
+        "dr-nusrat-jahan",
+        "dr-imran-khan"
+      ],
+      "provider": "email",
+      "createdAt": "2026-11-19T12:54:26.611Z"
+    },
+    {
+      "id": "pt-8698",
+      "name": "Mehedi Hasan",
+      "email": "mehedi.hasan3@medinova.example",
+      "role": "patient",
+      "city": "Sylhet",
+      "phone": "+880 1711-000000",
+      "bloodGroup": "A+",
+      "allergies": "None reported",
+      "savedDoctorIds": [
+        "dr-nusrat-jahan",
+        "dr-imran-khan"
+      ],
+      "provider": "email",
+      "createdAt": "2026-11-09T12:54:26.611Z"
+    }
+  ],
+  "departments": [
+    {
+      "id": "cardiology",
+      "name": "Cardiology",
+      "description": "Comprehensive cardiovascular care covering hypertension, arrhythmia, ECG review, chest pain evaluation, and preventive heart screening.",
+      "doctorCount": 1,
+      "iconKey": "cardiology",
+      "feeRange": "৳1,200 – ৳1,800",
+      "avgWait": "18 mins",
+      "commonConditions": [
+        "Hypertension",
+        "Chest discomfort",
+        "Palpitations",
+        "Cholesterol"
+      ]
+    },
+    {
+      "id": "dermatology",
+      "name": "Dermatology",
+      "description": "Clinical dermatology for skin allergies, eczema, acne management, fungal infections, hair loss, and scalp diagnostics.",
+      "doctorCount": 1,
+      "iconKey": "dermatology",
+      "feeRange": "৳900 – ৳1,400",
+      "avgWait": "12 mins",
+      "commonConditions": [
+        "Skin rash",
+        "Acne",
+        "Eczema",
+        "Hair fall"
+      ]
+    },
+    {
+      "id": "general-medicine",
+      "name": "General Medicine",
+      "description": "Primary adult healthcare, acute illness triage, chronic disease management, fever evaluation, and diabetes follow-up.",
+      "doctorCount": 1,
+      "iconKey": "general",
+      "feeRange": "৳700 – ৳1,000",
+      "avgWait": "9 mins",
+      "commonConditions": [
+        "Fever & cough",
+        "Diabetes",
+        "Thyroid",
+        "Fatigue"
+      ]
+    },
+    {
+      "id": "neurology",
+      "name": "Neurology",
+      "description": "Specialist diagnosis and long-term care for migraines, vertigo, nerve pain, sleep disorders, and stroke rehabilitation.",
+      "doctorCount": 1,
+      "iconKey": "neurology",
+      "feeRange": "৳1,200 – ৳1,600",
+      "avgWait": "22 mins",
+      "commonConditions": [
+        "Migraine",
+        "Dizziness",
+        "Numbness",
+        "Memory concerns"
+      ]
+    },
+    {
+      "id": "orthopedics",
+      "name": "Orthopedics",
+      "description": "Musculoskeletal consultations for joint pain, backache, sports injuries, fracture follow-up, and mobility rehabilitation.",
+      "doctorCount": 1,
+      "iconKey": "orthopedics",
+      "feeRange": "৳1,000 – ৳1,500",
+      "avgWait": "16 mins",
+      "commonConditions": [
+        "Knee pain",
+        "Lower back pain",
+        "Sprains",
+        "Arthritis"
+      ]
+    },
+    {
+      "id": "pediatrics",
+      "name": "Pediatrics",
+      "description": "Dedicated child and adolescent healthcare covering vaccination planning, pediatric fever, nutrition, asthma, and growth milestones.",
+      "doctorCount": 1,
+      "iconKey": "pediatrics",
+      "feeRange": "৳900 – ৳1,200",
+      "avgWait": "11 mins",
+      "commonConditions": [
+        "Child fever",
+        "Vaccination",
+        "Growth check",
+        "Allergies"
+      ]
+    },
+    {
+      "id": "gynecology",
+      "name": "Gynecology & Obstetrics",
+      "description": "Women’s health, prenatal and postnatal care, PCOS management, menstrual health consultations, and preventive screening.",
+      "doctorCount": 1,
+      "iconKey": "gynecology",
+      "feeRange": "৳1,000 – ৳1,500",
+      "avgWait": "15 mins",
+      "commonConditions": [
+        "PCOS",
+        "Pregnancy care",
+        "Hormonal balance",
+        "Pelvic pain"
+      ]
+    },
+    {
+      "id": "psychiatry",
+      "name": "Psychiatry & Mental Health",
+      "description": "Confidential consultations for anxiety, depression, stress management, sleep disorders, and cognitive behavioral support.",
+      "doctorCount": 1,
+      "iconKey": "psychiatry",
+      "feeRange": "৳1,100 – ৳1,800",
+      "avgWait": "14 mins",
+      "commonConditions": [
+        "Anxiety",
+        "Insomnia",
+        "Work stress",
+        "Mood support"
+      ]
+    },
+    {
+      "id": "ent",
+      "name": "ENT & Head-Neck",
+      "description": "Diagnosis and treatment for sinusitis, tonsillitis, ear infections, hearing loss, tinnitus, and voice or throat disorders.",
+      "doctorCount": 1,
+      "iconKey": "ent",
+      "feeRange": "৳900 – ৳1,300",
+      "avgWait": "13 mins",
+      "commonConditions": [
+        "Sinusitis",
+        "Ear pain",
+        "Sore throat",
+        "Allergic rhinitis"
+      ]
+    },
+    {
+      "id": "ophthalmology",
+      "name": "Ophthalmology",
+      "description": "Eye care consultations covering blurred vision, digital eye strain, conjunctivitis, cataract assessment, and diabetic retinopathy.",
+      "doctorCount": 1,
+      "iconKey": "ophthalmology",
+      "feeRange": "৳800 – ৳1,300",
+      "avgWait": "10 mins",
+      "commonConditions": [
+        "Dry eyes",
+        "Blurred vision",
+        "Eye infection",
+        "Glaucoma"
+      ]
+    },
+    {
+      "id": "gastroenterology",
+      "name": "Gastroenterology",
+      "description": "Digestive and liver health consultations for acid reflux, gastritis, IBS, hepatitis follow-up, and endoscopy report reviews.",
+      "doctorCount": 1,
+      "iconKey": "gastroenterology",
+      "feeRange": "৳1,100 – ৳1,600",
+      "avgWait": "17 mins",
+      "commonConditions": [
+        "Gastritis",
+        "Acid reflux",
+        "IBS",
+        "Fatty liver"
+      ]
+    },
+    {
+      "id": "endocrinology",
+      "name": "Endocrinology & Diabetes",
+      "description": "Hormonal and metabolic care focused on Type 1 & Type 2 diabetes, thyroid disorders, insulin planning, and weight management.",
+      "doctorCount": 1,
+      "iconKey": "endocrinology",
+      "feeRange": "৳1,000 – ৳1,600",
+      "avgWait": "15 mins",
+      "commonConditions": [
+        "Diabetes",
+        "Thyroid",
+        "Metabolic health",
+        "Vitamin D"
+      ]
+    }
+  ],
+  "doctors": [
+    {
+      "id": "dr-nusrat-jahan",
+      "name": "Dr. Nusrat Jahan",
+      "credentials": "MBBS, DCH, FCPS (Pediatrics)",
+      "roleSubtitle": "Pediatric & Adolescent Specialist",
+      "specialty": "Pediatrics",
+      "departmentId": "pediatrics",
+      "hospital": "Crescent Children Care Clinic",
+      "city": "Chattogram",
+      "experienceYears": 9,
+      "rating": 4.9,
+      "reviewCount": 342,
+      "fee": 1000,
+      "followUpFee": 600,
+      "avatar": "/src/assets/images/doctor_nusrat_jahan_1797662434142.jpg",
+      "languages": [
+        "Bangla",
+        "English"
+      ],
+      "modes": [
+        "Online Video",
+        "In-Person"
+      ],
+      "nextAvailable": "Today, 4:30 PM",
+      "about": "Senior consultant pediatrician specializing in newborn care, childhood immunization schedules, pediatric respiratory infections, and balanced nutrition plans.",
+      "bmdcReg": "A-58412",
+      "slots": [
+        {
+          "id": "nj-1",
+          "day": "Today",
+          "date": "19 Dec",
+          "time": "4:30 PM",
+          "mode": "Online Video",
+          "available": true
+        },
+        {
+          "id": "nj-2",
+          "day": "Today",
+          "date": "19 Dec",
+          "time": "5:15 PM",
+          "mode": "Online Video",
+          "available": true
+        },
+        {
+          "id": "nj-3",
+          "day": "Today",
+          "date": "19 Dec",
+          "time": "6:30 PM",
+          "mode": "In-Person",
+          "available": true
+        },
+        {
+          "id": "nj-4",
+          "day": "Tomorrow",
+          "date": "20 Dec",
+          "time": "10:30 AM",
+          "mode": "Online Video",
+          "available": true
+        },
+        {
+          "id": "nj-5",
+          "day": "Tomorrow",
+          "date": "20 Dec",
+          "time": "11:30 AM",
+          "mode": "In-Person",
+          "available": true
+        },
+        {
+          "id": "nj-6",
+          "day": "Mon",
+          "date": "21 Dec",
+          "time": "5:00 PM",
+          "mode": "Online Video",
+          "available": true
+        }
+      ],
+      "verified": true,
+      "suspended": false
+    },
+    {
+      "id": "dr-tasneem-ahmed",
+      "name": "Dr. Tasneem Ahmed",
+      "credentials": "MBBS, FCPS (Medicine)",
+      "roleSubtitle": "Internal Medicine & Primary Care Physician",
+      "specialty": "General Medicine",
+      "departmentId": "general-medicine",
+      "hospital": "MediNova Telehealth Hub",
+      "city": "Dhaka",
+      "experienceYears": 7,
+      "rating": 4.9,
+      "reviewCount": 294,
+      "fee": 800,
+      "followUpFee": 500,
+      "avatar": "/src/assets/images/doctor_sharmin_akter_1797662435766.jpg",
+      "languages": [
+        "Bangla",
+        "English"
+      ],
+      "modes": [
+        "Online Video",
+        "In-Person"
+      ],
+      "nextAvailable": "Today, 2:30 PM",
+      "about": "Internal medicine physician specializing in acute fever care, diabetes & thyroid management, blood pressure monitoring, and annual wellness reviews.",
+      "bmdcReg": "A-55182",
+      "slots": [
+        {
+          "id": "ta-1",
+          "day": "Today",
+          "date": "19 Dec",
+          "time": "2:30 PM",
+          "mode": "Online Video",
+          "available": true
+        },
+        {
+          "id": "ta-2",
+          "day": "Today",
+          "date": "19 Dec",
+          "time": "3:30 PM",
+          "mode": "Online Video",
+          "available": true
+        },
+        {
+          "id": "ta-3",
+          "day": "Today",
+          "date": "19 Dec",
+          "time": "5:00 PM",
+          "mode": "In-Person",
+          "available": true
+        },
+        {
+          "id": "ta-4",
+          "day": "Tomorrow",
+          "date": "20 Dec",
+          "time": "9:30 AM",
+          "mode": "Online Video",
+          "available": true
+        }
+      ],
+      "verified": true,
+      "suspended": false
+    },
+    {
+      "id": "dr-imran-khan",
+      "name": "Dr. Imran Khan",
+      "credentials": "MBBS, MD (Cardiology), FSCAI",
+      "roleSubtitle": "Interventional & Preventive Cardiologist",
+      "specialty": "Cardiology",
+      "departmentId": "cardiology",
+      "hospital": "MediNova Heart & Vascular Center",
+      "city": "Dhaka",
+      "experienceYears": 12,
+      "rating": 4.9,
+      "reviewCount": 418,
+      "fee": 1500,
+      "followUpFee": 800,
+      "avatar": "/src/assets/images/doctor_tanvir_ahmed_1797662432290.jpg",
+      "languages": [
+        "Bangla",
+        "English"
+      ],
+      "modes": [
+        "Online Video",
+        "In-Person"
+      ],
+      "nextAvailable": "Today, 6:00 PM",
+      "about": "Clinical and preventive cardiologist focused on hypertension control, ECG & echocardiogram review, lipid optimization, and post-procedure follow-up care.",
+      "bmdcReg": "A-49208",
+      "slots": [
+        {
+          "id": "ik-1",
+          "day": "Today",
+          "date": "19 Dec",
+          "time": "6:00 PM",
+          "mode": "Online Video",
+          "available": true
+        },
+        {
+          "id": "ik-2",
+          "day": "Today",
+          "date": "19 Dec",
+          "time": "7:00 PM",
+          "mode": "In-Person",
+          "available": true
+        },
+        {
+          "id": "ik-3",
+          "day": "Tomorrow",
+          "date": "20 Dec",
+          "time": "11:00 AM",
+          "mode": "Online Video",
+          "available": true
+        },
+        {
+          "id": "ik-4",
+          "day": "Tomorrow",
+          "date": "20 Dec",
+          "time": "4:00 PM",
+          "mode": "In-Person",
+          "available": true
+        },
+        {
+          "id": "ik-5",
+          "day": "Mon",
+          "date": "21 Dec",
+          "time": "6:30 PM",
+          "mode": "Online Video",
+          "available": true
+        }
+      ],
+      "verified": true,
+      "suspended": false
+    },
+    {
+      "id": "dr-f-rahman",
+      "name": "Dr. F. Rahman",
+      "credentials": "MBBS, MS (Orthopedics)",
+      "roleSubtitle": "Orthopedic & Sports Injury Surgeon",
+      "specialty": "Orthopedics",
+      "departmentId": "orthopedics",
+      "hospital": "Metro Bone & Joint Center",
+      "city": "Sylhet",
+      "experienceYears": 14,
+      "rating": 4.8,
+      "reviewCount": 215,
+      "fee": 1300,
+      "followUpFee": 650,
+      "avatar": "/src/assets/images/doctor_kamrul_islam_1797662435798.jpg",
+      "languages": [
+        "Bangla",
+        "English"
+      ],
+      "modes": [
+        "Online Video",
+        "In-Person"
+      ],
+      "nextAvailable": "Tomorrow, 11:15 AM",
+      "about": "Orthopedic consultant focusing on knee osteoarthritis, lower back pain, ligament injuries, posture-related pain, and X-ray/MRI second opinions.",
+      "bmdcReg": "A-52704",
+      "slots": [
+        {
+          "id": "fr-1",
+          "day": "Tomorrow",
+          "date": "20 Dec",
+          "time": "11:15 AM",
+          "mode": "Online Video",
+          "available": true
+        },
+        {
+          "id": "fr-2",
+          "day": "Tomorrow",
+          "date": "20 Dec",
+          "time": "4:30 PM",
+          "mode": "In-Person",
+          "available": true
+        },
+        {
+          "id": "fr-3",
+          "day": "Mon",
+          "date": "21 Dec",
+          "time": "10:00 AM",
+          "mode": "Online Video",
+          "available": true
+        },
+        {
+          "id": "fr-4",
+          "day": "Tue",
+          "date": "22 Dec",
+          "time": "5:15 PM",
+          "mode": "In-Person",
+          "available": true
+        }
+      ],
+      "verified": true,
+      "suspended": false
+    },
+    {
+      "id": "dr-nasir-uddin",
+      "name": "Dr. Nasir Uddin",
+      "credentials": "MBBS, MD (Neurology)",
+      "roleSubtitle": "Consultant Neurologist",
+      "specialty": "Neurology",
+      "departmentId": "neurology",
+      "hospital": "Dhaka NeuroScience Institute",
+      "city": "Dhaka",
+      "experienceYears": 10,
+      "rating": 4.8,
+      "reviewCount": 389,
+      "fee": 1400,
+      "followUpFee": 800,
+      "avatar": "/src/assets/images/doctor_mahmudul_hasan_1797662434272.jpg",
+      "languages": [
+        "Bangla",
+        "English"
+      ],
+      "modes": [
+        "Online Video",
+        "In-Person"
+      ],
+      "nextAvailable": "Tomorrow, 10:00 AM",
+      "about": "Consultant neurologist treating chronic migraine, vertigo, peripheral neuropathy, seizure management, and cognitive health assessments.",
+      "bmdcReg": "A-41067",
+      "slots": [
+        {
+          "id": "nu-1",
+          "day": "Tomorrow",
+          "date": "20 Dec",
+          "time": "10:00 AM",
+          "mode": "Online Video",
+          "available": true
+        },
+        {
+          "id": "nu-2",
+          "day": "Tomorrow",
+          "date": "20 Dec",
+          "time": "3:00 PM",
+          "mode": "In-Person",
+          "available": true
+        },
+        {
+          "id": "nu-3",
+          "day": "Mon",
+          "date": "21 Dec",
+          "time": "11:30 AM",
+          "mode": "Online Video",
+          "available": true
+        },
+        {
+          "id": "nu-4",
+          "day": "Mon",
+          "date": "21 Dec",
+          "time": "6:00 PM",
+          "mode": "In-Person",
+          "available": true
+        }
+      ],
+      "verified": true,
+      "suspended": false
+    },
+    {
+      "id": "dr-anjali-rahman",
+      "name": "Dr. Anjali Rahman",
+      "credentials": "MBBS, MD (Dermatology & Venereology)",
+      "roleSubtitle": "Clinical Dermatologist & Allergist",
+      "specialty": "Dermatology",
+      "departmentId": "dermatology",
+      "hospital": "Apex Skin & Laser Care",
+      "city": "Dhaka",
+      "experienceYears": 8,
+      "rating": 4.7,
+      "reviewCount": 276,
+      "fee": 1200,
+      "followUpFee": 700,
+      "avatar": "/src/assets/images/doctor_farhana_rahman_1797662435403.jpg",
+      "languages": [
+        "Bangla",
+        "English"
+      ],
+      "modes": [
+        "Online Video",
+        "In-Person"
+      ],
+      "nextAvailable": "Today, 3:45 PM",
+      "about": "Dermatologist experienced in photo-assisted telehealth diagnosis for acne, eczema, allergic rashes, fungal infections, and chronic scalp conditions.",
+      "bmdcReg": "A-63195",
+      "slots": [
+        {
+          "id": "ar-1",
+          "day": "Today",
+          "date": "19 Dec",
+          "time": "3:45 PM",
+          "mode": "Online Video",
+          "available": true
+        },
+        {
+          "id": "ar-2",
+          "day": "Today",
+          "date": "19 Dec",
+          "time": "4:45 PM",
+          "mode": "Online Video",
+          "available": true
+        },
+        {
+          "id": "ar-3",
+          "day": "Tomorrow",
+          "date": "20 Dec",
+          "time": "12:00 PM",
+          "mode": "In-Person",
+          "available": true
+        },
+        {
+          "id": "ar-4",
+          "day": "Tomorrow",
+          "date": "20 Dec",
+          "time": "5:30 PM",
+          "mode": "Online Video",
+          "available": true
+        }
+      ],
+      "verified": true,
+      "suspended": false
+    },
+    {
+      "id": "dr-samira-sultana",
+      "name": "Dr. Samira Sultana",
+      "credentials": "MBBS, FCPS (Gynecology & Obstetrics)",
+      "roleSubtitle": "Women’s Health & Fertility Consultant",
+      "specialty": "Gynecology & Obstetrics",
+      "departmentId": "gynecology",
+      "hospital": "Evercare Women & Mother Centre",
+      "city": "Dhaka",
+      "experienceYears": 11,
+      "rating": 4.9,
+      "reviewCount": 312,
+      "fee": 1300,
+      "followUpFee": 700,
+      "avatar": "/src/assets/images/doctor_sharmin_akter_1797662435766.jpg",
+      "languages": [
+        "Bangla",
+        "English"
+      ],
+      "modes": [
+        "Online Video",
+        "In-Person"
+      ],
+      "nextAvailable": "Today, 5:30 PM",
+      "about": "Experienced obstetrician and gynecologist supporting high-risk pregnancy follow-up, PCOS care, hormonal therapy, and adolescent women’s health.",
+      "bmdcReg": "A-51904",
+      "slots": [
+        {
+          "id": "ss-1",
+          "day": "Today",
+          "date": "19 Dec",
+          "time": "5:30 PM",
+          "mode": "Online Video",
+          "available": true
+        },
+        {
+          "id": "ss-2",
+          "day": "Tomorrow",
+          "date": "20 Dec",
+          "time": "10:00 AM",
+          "mode": "In-Person",
+          "available": true
+        },
+        {
+          "id": "ss-3",
+          "day": "Mon",
+          "date": "21 Dec",
+          "time": "4:00 PM",
+          "mode": "Online Video",
+          "available": true
+        }
+      ],
+      "verified": true,
+      "suspended": false
+    },
+    {
+      "id": "dr-mahmud-karim",
+      "name": "Dr. Mahmud Karim",
+      "credentials": "MBBS, MD (Psychiatry), MRCPsych",
+      "roleSubtitle": "Consultant Psychiatrist & Sleep Specialist",
+      "specialty": "Psychiatry & Mental Health",
+      "departmentId": "psychiatry",
+      "hospital": "MindBridge Wellness Clinic",
+      "city": "Dhaka",
+      "experienceYears": 13,
+      "rating": 4.9,
+      "reviewCount": 248,
+      "fee": 1600,
+      "followUpFee": 900,
+      "avatar": "/src/assets/images/doctor_mahmudul_hasan_1797662434272.jpg",
+      "languages": [
+        "Bangla",
+        "English"
+      ],
+      "modes": [
+        "Online Video",
+        "In-Person"
+      ],
+      "nextAvailable": "Today, 7:30 PM",
+      "about": "Compassionate psychiatrist specializing in anxiety disorders, clinical depression, chronic insomnia, ADHD assessment, and stress resilience therapy.",
+      "bmdcReg": "A-47812",
+      "slots": [
+        {
+          "id": "mk-1",
+          "day": "Today",
+          "date": "19 Dec",
+          "time": "7:30 PM",
+          "mode": "Online Video",
+          "available": true
+        },
+        {
+          "id": "mk-2",
+          "day": "Tomorrow",
+          "date": "20 Dec",
+          "time": "6:00 PM",
+          "mode": "Online Video",
+          "available": true
+        },
+        {
+          "id": "mk-3",
+          "day": "Mon",
+          "date": "21 Dec",
+          "time": "5:00 PM",
+          "mode": "In-Person",
+          "available": true
+        }
+      ],
+      "verified": true,
+      "suspended": false
+    },
+    {
+      "id": "dr-farhana-yasmin",
+      "name": "Dr. Farhana Yasmin",
+      "credentials": "MBBS, DLO, FCPS (ENT)",
+      "roleSubtitle": "ENT & Head-Neck Specialist",
+      "specialty": "ENT & Head-Neck",
+      "departmentId": "ent",
+      "hospital": "Chattogram Medical Plaza",
+      "city": "Chattogram",
+      "experienceYears": 9,
+      "rating": 4.8,
+      "reviewCount": 192,
+      "fee": 1000,
+      "followUpFee": 550,
+      "avatar": "/src/assets/images/doctor_farhana_rahman_1797662435403.jpg",
+      "languages": [
+        "Bangla",
+        "English"
+      ],
+      "modes": [
+        "Online Video",
+        "In-Person"
+      ],
+      "nextAvailable": "Tomorrow, 11:00 AM",
+      "about": "Treats allergic sinusitis, chronic ear discharge, vertigo, tonsil problems, voice hoarseness, and pediatric adenoid conditions.",
+      "bmdcReg": "A-60322",
+      "slots": [
+        {
+          "id": "fy-1",
+          "day": "Tomorrow",
+          "date": "20 Dec",
+          "time": "11:00 AM",
+          "mode": "Online Video",
+          "available": true
+        },
+        {
+          "id": "fy-2",
+          "day": "Tomorrow",
+          "date": "20 Dec",
+          "time": "5:00 PM",
+          "mode": "In-Person",
+          "available": true
+        },
+        {
+          "id": "fy-3",
+          "day": "Mon",
+          "date": "21 Dec",
+          "time": "3:00 PM",
+          "mode": "Online Video",
+          "available": true
+        }
+      ],
+      "verified": true,
+      "suspended": false
+    },
+    {
+      "id": "dr-ashraful-alam",
+      "name": "Dr. Ashraful Alam",
+      "credentials": "MBBS, DO, FCPS (Ophthalmology)",
+      "roleSubtitle": "Anterior Segment & Retina Consultant",
+      "specialty": "Ophthalmology",
+      "departmentId": "ophthalmology",
+      "hospital": "VisionCare Eye Hospital",
+      "city": "Rajshahi",
+      "experienceYears": 15,
+      "rating": 4.8,
+      "reviewCount": 229,
+      "fee": 900,
+      "followUpFee": 500,
+      "avatar": "/src/assets/images/doctor_kamrul_islam_1797662435798.jpg",
+      "languages": [
+        "Bangla",
+        "English"
+      ],
+      "modes": [
+        "Online Video",
+        "In-Person"
+      ],
+      "nextAvailable": "Today, 4:00 PM",
+      "about": "Experienced ophthalmologist caring for digital eye strain, dry eye syndrome, allergic conjunctivitis, diabetic retina screening, and cataract referrals.",
+      "bmdcReg": "A-39814",
+      "slots": [
+        {
+          "id": "aa-1",
+          "day": "Today",
+          "date": "19 Dec",
+          "time": "4:00 PM",
+          "mode": "Online Video",
+          "available": true
+        },
+        {
+          "id": "aa-2",
+          "day": "Tomorrow",
+          "date": "20 Dec",
+          "time": "9:30 AM",
+          "mode": "In-Person",
+          "available": true
+        },
+        {
+          "id": "aa-3",
+          "day": "Mon",
+          "date": "21 Dec",
+          "time": "11:00 AM",
+          "mode": "Online Video",
+          "available": true
+        }
+      ],
+      "verified": true,
+      "suspended": false
+    },
+    {
+      "id": "dr-rezwanul-haque",
+      "name": "Dr. Rezwanul Haque",
+      "credentials": "MBBS, MD (Gastroenterology)",
+      "roleSubtitle": "Hepatology & Digestive Health Specialist",
+      "specialty": "Gastroenterology",
+      "departmentId": "gastroenterology",
+      "hospital": "Square Digestive Care, Dhaka",
+      "city": "Dhaka",
+      "experienceYears": 11,
+      "rating": 4.8,
+      "reviewCount": 304,
+      "fee": 1400,
+      "followUpFee": 750,
+      "avatar": "/src/assets/images/doctor_tanvir_ahmed_1797662432290.jpg",
+      "languages": [
+        "Bangla",
+        "English"
+      ],
+      "modes": [
+        "Online Video",
+        "In-Person"
+      ],
+      "nextAvailable": "Today, 6:45 PM",
+      "about": "Focuses on GERD, peptic ulcer, IBS, fatty liver disease, hepatitis B/C monitoring, and personalized gut nutrition guidance.",
+      "bmdcReg": "A-50983",
+      "slots": [
+        {
+          "id": "rh-1",
+          "day": "Today",
+          "date": "19 Dec",
+          "time": "6:45 PM",
+          "mode": "Online Video",
+          "available": true
+        },
+        {
+          "id": "rh-2",
+          "day": "Tomorrow",
+          "date": "20 Dec",
+          "time": "4:30 PM",
+          "mode": "In-Person",
+          "available": true
+        },
+        {
+          "id": "rh-3",
+          "day": "Tue",
+          "date": "22 Dec",
+          "time": "7:00 PM",
+          "mode": "Online Video",
+          "available": true
+        }
+      ],
+      "verified": true,
+      "suspended": false
+    },
+    {
+      "id": "dr-sabrina-chowdhury",
+      "name": "Dr. Sabrina Chowdhury",
+      "credentials": "MBBS, DEM, MD (Endocrinology)",
+      "roleSubtitle": "Diabetes & Thyroid Specialist",
+      "specialty": "Endocrinology & Diabetes",
+      "departmentId": "endocrinology",
+      "hospital": "Sylhet Metabolic & Diabetes Clinic",
+      "city": "Sylhet",
+      "experienceYears": 10,
+      "rating": 4.9,
+      "reviewCount": 263,
+      "fee": 1200,
+      "followUpFee": 650,
+      "avatar": "/src/assets/images/doctor_nusrat_jahan_1797662434142.jpg",
+      "languages": [
+        "Bangla",
+        "English"
+      ],
+      "modes": [
+        "Online Video",
+        "In-Person"
+      ],
+      "nextAvailable": "Today, 3:00 PM",
+      "about": "Dedicated endocrinologist helping patients manage Type 2 diabetes, gestational diabetes, hypothyroidism, PCOS hormone balance, and HbA1c targets.",
+      "bmdcReg": "A-56241",
+      "slots": [
+        {
+          "id": "sc-1",
+          "day": "Today",
+          "date": "19 Dec",
+          "time": "3:00 PM",
+          "mode": "Online Video",
+          "available": true
+        },
+        {
+          "id": "sc-2",
+          "day": "Tomorrow",
+          "date": "20 Dec",
+          "time": "11:30 AM",
+          "mode": "In-Person",
+          "available": true
+        },
+        {
+          "id": "sc-3",
+          "day": "Mon",
+          "date": "21 Dec",
+          "time": "4:30 PM",
+          "mode": "Online Video",
+          "available": true
+        }
+      ],
+      "verified": true,
+      "suspended": false
+    },
+    {
+      "id": "dr-rakibul-islam",
+      "name": "Dr. Rakibul Islam",
+      "credentials": "MBBS, MD (Cardiology)",
+      "roleSubtitle": "Clinical Cardiologist & Echocardiographer",
+      "specialty": "Cardiology",
+      "departmentId": "cardiology",
+      "hospital": "Chattogram Heart Foundation",
+      "city": "Chattogram",
+      "experienceYears": 10,
+      "rating": 4.8,
+      "reviewCount": 184,
+      "fee": 1300,
+      "followUpFee": 700,
+      "avatar": "/src/assets/images/doctor_kamrul_islam_1797662435798.jpg",
+      "languages": [
+        "Bangla",
+        "English"
+      ],
+      "modes": [
+        "Online Video",
+        "In-Person"
+      ],
+      "nextAvailable": "Tomorrow, 5:00 PM",
+      "about": "Provides evidence-based management for high blood pressure, heart failure follow-up, palpitations, and preventive cardiac risk screening.",
+      "bmdcReg": "A-57310",
+      "slots": [
+        {
+          "id": "ri-1",
+          "day": "Tomorrow",
+          "date": "20 Dec",
+          "time": "5:00 PM",
+          "mode": "Online Video",
+          "available": true
+        },
+        {
+          "id": "ri-2",
+          "day": "Mon",
+          "date": "21 Dec",
+          "time": "6:00 PM",
+          "mode": "In-Person",
+          "available": true
+        }
+      ],
+      "verified": true,
+      "suspended": false
+    },
+    {
+      "id": "dr-mehjabin-akter",
+      "name": "Dr. Mehjabin Akter",
+      "credentials": "MBBS, DDV (Dermatology)",
+      "roleSubtitle": "Skin Allergy & Cosmetic Dermatologist",
+      "specialty": "Dermatology",
+      "departmentId": "dermatology",
+      "hospital": "Khulna Skin Wellness Center",
+      "city": "Khulna",
+      "experienceYears": 6,
+      "rating": 4.7,
+      "reviewCount": 149,
+      "fee": 900,
+      "followUpFee": 500,
+      "avatar": "/src/assets/images/doctor_farhana_rahman_1797662435403.jpg",
+      "languages": [
+        "Bangla",
+        "English"
+      ],
+      "modes": [
+        "Online Video",
+        "In-Person"
+      ],
+      "nextAvailable": "Today, 4:15 PM",
+      "about": "Consults on recurring skin rashes, acne scarring, fungal infections, pediatric eczema, and scalp hair thinning with practical home routines.",
+      "bmdcReg": "A-68204",
+      "slots": [
+        {
+          "id": "ma-1",
+          "day": "Today",
+          "date": "19 Dec",
+          "time": "4:15 PM",
+          "mode": "Online Video",
+          "available": true
+        },
+        {
+          "id": "ma-2",
+          "day": "Tomorrow",
+          "date": "20 Dec",
+          "time": "12:30 PM",
+          "mode": "In-Person",
+          "available": true
+        }
+      ],
+      "verified": true,
+      "suspended": false
+    },
+    {
+      "id": "dr-tanmoy-roy",
+      "name": "Dr. Tanmoy Roy",
+      "credentials": "MBBS, MD (Neurology)",
+      "roleSubtitle": "Headache & Stroke Care Specialist",
+      "specialty": "Neurology",
+      "departmentId": "neurology",
+      "hospital": "Rajshahi Neuro Clinic",
+      "city": "Rajshahi",
+      "experienceYears": 9,
+      "rating": 4.8,
+      "reviewCount": 171,
+      "fee": 1200,
+      "followUpFee": 650,
+      "avatar": "/src/assets/images/doctor_mahmudul_hasan_1797662434272.jpg",
+      "languages": [
+        "Bangla",
+        "English"
+      ],
+      "modes": [
+        "Online Video",
+        "In-Person"
+      ],
+      "nextAvailable": "Tomorrow, 3:30 PM",
+      "about": "Helps patients manage tension headaches, migraine prevention, carpal tunnel numbness, tremors, and post-stroke recovery plans.",
+      "bmdcReg": "A-59102",
+      "slots": [
+        {
+          "id": "tr-1",
+          "day": "Tomorrow",
+          "date": "20 Dec",
+          "time": "3:30 PM",
+          "mode": "Online Video",
+          "available": true
+        },
+        {
+          "id": "tr-2",
+          "day": "Mon",
+          "date": "21 Dec",
+          "time": "5:30 PM",
+          "mode": "In-Person",
+          "available": true
+        }
+      ],
+      "verified": true,
+      "suspended": false
+    },
+    {
+      "id": "dr-saiful-islam",
+      "name": "Dr. Saiful Islam",
+      "credentials": "MBBS, MS (Ortho)",
+      "roleSubtitle": "Joint Care & Spine Consultant",
+      "specialty": "Orthopedics",
+      "departmentId": "orthopedics",
+      "hospital": "Khulna Bone & Rehab Hospital",
+      "city": "Khulna",
+      "experienceYears": 12,
+      "rating": 4.7,
+      "reviewCount": 162,
+      "fee": 1100,
+      "followUpFee": 600,
+      "avatar": "/src/assets/images/doctor_kamrul_islam_1797662435798.jpg",
+      "languages": [
+        "Bangla",
+        "English"
+      ],
+      "modes": [
+        "Online Video",
+        "In-Person"
+      ],
+      "nextAvailable": "Tomorrow, 10:30 AM",
+      "about": "Specializes in cervical spondylosis, disc prolapse guidance, sports knee sprains, arthritis pain relief, and physiotherapy coordination.",
+      "bmdcReg": "A-53889",
+      "slots": [
+        {
+          "id": "si-1",
+          "day": "Tomorrow",
+          "date": "20 Dec",
+          "time": "10:30 AM",
+          "mode": "Online Video",
+          "available": true
+        },
+        {
+          "id": "si-2",
+          "day": "Mon",
+          "date": "21 Dec",
+          "time": "4:00 PM",
+          "mode": "In-Person",
+          "available": true
+        }
+      ],
+      "verified": true,
+      "suspended": false
+    },
+    {
+      "id": "dr-tania-parvin",
+      "name": "Dr. Tania Parvin",
+      "credentials": "MBBS, MD (Pediatrics)",
+      "roleSubtitle": "Neonatal & Child Nutrition Consultant",
+      "specialty": "Pediatrics",
+      "departmentId": "pediatrics",
+      "hospital": "Sylhet Mother & Child Hospital",
+      "city": "Sylhet",
+      "experienceYears": 8,
+      "rating": 4.9,
+      "reviewCount": 205,
+      "fee": 900,
+      "followUpFee": 500,
+      "avatar": "/src/assets/images/doctor_nusrat_jahan_1797662434142.jpg",
+      "languages": [
+        "Bangla",
+        "English"
+      ],
+      "modes": [
+        "Online Video",
+        "In-Person"
+      ],
+      "nextAvailable": "Today, 6:00 PM",
+      "about": "Supports parents on newborn feeding, childhood asthma, seasonal viral fever, vaccination catch-up, and picky eating nutrition plans.",
+      "bmdcReg": "A-62411",
+      "slots": [
+        {
+          "id": "tp-1",
+          "day": "Today",
+          "date": "19 Dec",
+          "time": "6:00 PM",
+          "mode": "Online Video",
+          "available": true
+        },
+        {
+          "id": "tp-2",
+          "day": "Tomorrow",
+          "date": "20 Dec",
+          "time": "9:00 AM",
+          "mode": "In-Person",
+          "available": true
+        }
+      ],
+      "verified": true,
+      "suspended": false
+    },
+    {
+      "id": "dr-kazi-arif",
+      "name": "Dr. Kazi Arifur Rahman",
+      "credentials": "MBBS, BCS (Health), FCPS (Medicine)",
+      "roleSubtitle": "Consultant Physician & Fever Specialist",
+      "specialty": "General Medicine",
+      "departmentId": "general-medicine",
+      "hospital": "Popular Diagnostic Centre, Rajshahi",
+      "city": "Rajshahi",
+      "experienceYears": 9,
+      "rating": 4.8,
+      "reviewCount": 256,
+      "fee": 700,
+      "followUpFee": 400,
+      "avatar": "/src/assets/images/doctor_tanvir_ahmed_1797662432290.jpg",
+      "languages": [
+        "Bangla",
+        "English"
+      ],
+      "modes": [
+        "Online Video",
+        "In-Person"
+      ],
+      "nextAvailable": "Today, 2:00 PM",
+      "about": "Primary adult consultant for dengue/viral fever monitoring, blood pressure checks, gastric complaints, cough, and lab report interpretation.",
+      "bmdcReg": "A-57904",
+      "slots": [
+        {
+          "id": "ka-1",
+          "day": "Today",
+          "date": "19 Dec",
+          "time": "2:00 PM",
+          "mode": "Online Video",
+          "available": true
+        },
+        {
+          "id": "ka-2",
+          "day": "Today",
+          "date": "19 Dec",
+          "time": "5:45 PM",
+          "mode": "In-Person",
+          "available": true
+        },
+        {
+          "id": "ka-3",
+          "day": "Tomorrow",
+          "date": "20 Dec",
+          "time": "10:15 AM",
+          "mode": "Online Video",
+          "available": true
+        }
+      ],
+      "verified": true,
+      "suspended": false
+    }
+  ],
+  "appointments": [
+    {
+      "id": "apt-101",
+      "doctorId": "dr-nusrat-jahan",
+      "doctorName": "Dr. Nusrat Jahan",
+      "specialty": "Pediatrics",
+      "doctorAvatar": "/src/assets/images/doctor_nusrat_jahan_1797662434142.jpg",
+      "hospital": "Chattogram Child Care Centre",
+      "date": "19 Dec 2026",
+      "time": "4:30 PM",
+      "mode": "Online Video",
+      "status": "Upcoming",
+      "fee": 1000,
+      "reason": "Follow-up on seasonal cough and vitamin review",
+      "tokenNumber": "MN-204",
+      "patientName": "Registered Patient",
+      "paymentStatus": "Paid",
+      "txnId": "SSL-MN-20261200",
+      "bookingRef": "MN-204"
+    },
+    {
+      "id": "apt-102",
+      "doctorId": "dr-imran-khan",
+      "doctorName": "Dr. Imran Khan",
+      "specialty": "Cardiology",
+      "doctorAvatar": "/src/assets/images/doctor_tanvir_ahmed_1797662432290.jpg",
+      "hospital": "National Heart Care Clinic",
+      "date": "22 Dec 2026",
+      "time": "6:00 PM",
+      "mode": "In-Person",
+      "status": "Upcoming",
+      "fee": 1500,
+      "reason": "Annual blood pressure & ECG review",
+      "tokenNumber": "MN-319",
+      "patientName": "Registered Patient",
+      "paymentStatus": "Paid",
+      "txnId": "SSL-MN-20261201",
+      "bookingRef": "MN-319"
+    },
+    {
+      "id": "apt-099",
+      "doctorId": "dr-tasneem-ahmed",
+      "doctorName": "Dr. Tasneem Ahmed",
+      "specialty": "General Medicine",
+      "doctorAvatar": "/src/assets/images/doctor_sharmin_akter_1797662435766.jpg",
+      "hospital": "Sylhet Health Hub",
+      "date": "05 Dec 2026",
+      "time": "3:00 PM",
+      "mode": "Online Video",
+      "status": "Completed",
+      "fee": 800,
+      "reason": "General fatigue & routine CBC blood panel review",
+      "tokenNumber": "MN-118",
+      "patientName": "Registered Patient",
+      "paymentStatus": "Paid",
+      "txnId": "SSL-MN-20261202",
+      "bookingRef": "MN-118"
+    }
+  ],
+  "prescriptions": [
+    {
+      "id": "rx-501",
+      "doctorName": "Dr. Tasneem Ahmed",
+      "specialty": "General Medicine",
+      "date": "05 Dec 2026",
+      "diagnosis": "Mild Iron Deficiency & Seasonal Fatigue",
+      "medications": [
+        {
+          "name": "Tab. Ferrous Sulfate 325mg",
+          "dosage": "1 tablet daily after lunch",
+          "duration": "30 days",
+          "note": "Take with citrus or vitamin C for better absorption."
+        },
+        {
+          "name": "Cap. Cholecalciferol 2000 IU",
+          "dosage": "1 capsule daily after breakfast",
+          "duration": "60 days",
+          "note": "Maintain consistent morning timing."
+        }
+      ],
+      "advice": "Ensure 7–8 hours of sleep, hydrate with 2.5L water daily, and repeat CBC + Serum Ferritin in 6 weeks."
+    },
+    {
+      "id": "rx-488",
+      "doctorName": "Dr. Anjali Rahman",
+      "specialty": "Dermatology",
+      "date": "18 Nov 2026",
+      "diagnosis": "Mild Contact Dermatitis",
+      "medications": [
+        {
+          "name": "Hydrocortisone Cream 1%",
+          "dosage": "Apply thin layer twice daily",
+          "duration": "7 days",
+          "note": "Apply only to affected dry patches."
+        },
+        {
+          "name": "Cetirizine 10mg",
+          "dosage": "1 tablet at night if itching persists",
+          "duration": "5 days",
+          "note": "May cause mild drowsiness."
+        }
+      ],
+      "advice": "Use fragrance-free gentle cleanser and lukewarm water."
+    }
+  ],
+  "labReports": [
+    {
+      "id": "lab-801",
+      "title": "Complete Blood Count (CBC)",
+      "labName": "Popular Diagnostic Centre, Dhaka",
+      "date": "03 Dec 2026",
+      "status": "Ready",
+      "summary": "Hemoglobin 12.1 g/dL (slightly low-normal), WBC and platelets within range.",
+      "doctorName": "Dr. Tasneem Ahmed"
+    },
+    {
+      "id": "lab-802",
+      "title": "Lipid Profile (Fasting)",
+      "labName": "Ibn Sina Diagnostics, Dhanmondi",
+      "date": "27 Nov 2026",
+      "status": "Ready",
+      "summary": "Total cholesterol 186 mg/dL, LDL 112 mg/dL, HDL 49 mg/dL — desirable.",
+      "doctorName": "Dr. Imran Khan"
+    },
+    {
+      "id": "lab-803",
+      "title": "HbA1c & Thyroid Panel (TSH)",
+      "labName": "Popular Diagnostic Centre, Dhaka",
+      "date": "19 Dec 2026",
+      "status": "Pending",
+      "summary": "Sample collected; digital report expected within 24 hours.",
+      "doctorName": "Dr. Tasneem Ahmed"
+    }
+  ],
+  "applications": [
+    {
+      "id": "app-01",
+      "name": "Dr. Kamrul Hasan",
+      "specialty": "Cardiology",
+      "bmdcReg": "A-61209",
+      "hospital": "United Heart Care, Gulshan",
+      "city": "Dhaka",
+      "submittedAt": "18 Dec 2026",
+      "fee": 1400,
+      "status": "Pending"
+    },
+    {
+      "id": "app-02",
+      "name": "Dr. Maliha Chowdhury",
+      "specialty": "Dermatology",
+      "bmdcReg": "A-66941",
+      "hospital": "Chattogram Skin Hub",
+      "city": "Chattogram",
+      "submittedAt": "17 Dec 2026",
+      "fee": 1000,
+      "status": "Pending"
+    },
+    {
+      "id": "app-03",
+      "name": "Dr. Sajidul Islam",
+      "specialty": "Pediatrics",
+      "bmdcReg": "A-59810",
+      "hospital": "Sylhet Child Clinic",
+      "city": "Sylhet",
+      "submittedAt": "15 Dec 2026",
+      "fee": 900,
+      "status": "Approved"
+    }
+  ],
+  "payments": [
+    {
+      "id": "pay-1",
+      "txnId": "SSL-MN-20261200",
+      "bookingRef": "MN-204",
+      "appointmentId": "apt-101",
+      "patientId": "pt-demo-guest",
+      "patientName": "Registered Patient",
+      "doctorId": "dr-nusrat-jahan",
+      "doctorName": "Dr. Nusrat Jahan",
+      "amount": 1000,
+      "currency": "BDT",
+      "method": "SSLCommerz",
+      "status": "Paid",
+      "createdAt": "2026-12-18T12:54:26.611Z"
+    },
+    {
+      "id": "pay-2",
+      "txnId": "SSL-MN-20261201",
+      "bookingRef": "MN-319",
+      "appointmentId": "apt-102",
+      "patientId": "pt-demo-guest",
+      "patientName": "Registered Patient",
+      "doctorId": "dr-imran-khan",
+      "doctorName": "Dr. Imran Khan",
+      "amount": 1500,
+      "currency": "BDT",
+      "method": "Stripe",
+      "status": "Paid",
+      "createdAt": "2026-12-17T12:54:26.611Z"
+    },
+    {
+      "id": "pay-3",
+      "txnId": "SSL-MN-20261202",
+      "bookingRef": "MN-118",
+      "appointmentId": "apt-099",
+      "patientId": "pt-demo-guest",
+      "patientName": "Registered Patient",
+      "doctorId": "dr-tasneem-ahmed",
+      "doctorName": "Dr. Tasneem Ahmed",
+      "amount": 800,
+      "currency": "BDT",
+      "method": "SSLCommerz",
+      "status": "Paid",
+      "createdAt": "2026-12-16T12:54:26.611Z"
+    }
+  ],
+  "tickets": [],
+  "testimonials": [
+    {
+      "id": "t1",
+      "quote": "“I found a cardiologist close to home and had an appointment booked in minutes. Knowing the consultation fee up front made the whole process much easier.”",
+      "author": "Nusrat A.",
+      "city": "Dhaka",
+      "rating": 5,
+      "label": "Patient Feedback",
+      "specialty": "Cardiology · Online Video"
+    },
+    {
+      "id": "t2",
+      "quote": "“Booking an evening video call for my daughter’s fever saved us a late-night trip across the city. The digital prescription arrived in the Patient Portal right away.”",
+      "author": "Tanvir R.",
+      "city": "Chattogram",
+      "rating": 5,
+      "label": "Verified Visit",
+      "specialty": "Pediatrics · Online Video"
+    },
+    {
+      "id": "t3",
+      "quote": "“The symptom guide pointed me directly to Neurology instead of guessing which clinic to visit. Slot confirmation and reminders worked seamlessly.”",
+      "author": "Farhana S.",
+      "city": "Sylhet",
+      "rating": 5,
+      "label": "Verified Visit",
+      "specialty": "Neurology · In-Person"
+    }
+  ]
+}
