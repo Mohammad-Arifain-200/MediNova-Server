@@ -1,4 +1,4 @@
-import {
+import type {
   Appointment,
   Department,
   Doctor,
@@ -7,7 +7,7 @@ import {
   PatientVital,
   Prescription,
   TriageRule,
-} from '../types/telehealth';
+} from '../types/telehealth.ts';
 
 export const DEPARTMENTS: Department[] = [
   {

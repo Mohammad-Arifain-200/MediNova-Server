@@ -62,6 +62,35 @@ function normalizeMongoUri(raw?: string): {
     };
   }
 
+  // Safely handle passwords containing unencoded "@" (e.g., user:p@ss@cluster0.mongodb.net/)
+  const schemeMatch = cleaned.match(/^(mongodb(?:\+srv)?:\/\/)(.*)$/i);
+  if (schemeMatch) {
+    const scheme = schemeMatch[1];
+    const rest = schemeMatch[2];
+    const pathStart = rest.search(/[/?#]/);
+    const authority = pathStart === -1 ? rest : rest.slice(0, pathStart);
+    const suffix = pathStart === -1 ? '' : rest.slice(pathStart);
+    const lastAt = authority.lastIndexOf('@');
+    if (lastAt !== -1) {
+      const userinfo = authority.slice(0, lastAt);
+      const host = authority.slice(lastAt + 1);
+      const colonIdx = userinfo.indexOf(':');
+      if (colonIdx !== -1) {
+        const user = userinfo.slice(0, colonIdx);
+        const pass = userinfo.slice(colonIdx + 1);
+        if (pass.includes('@')) {
+          let decodedPass = pass;
+          try {
+            decodedPass = decodeURIComponent(pass);
+          } catch {
+            decodedPass = pass;
+          }
+          cleaned = `${scheme}${user}:${encodeURIComponent(decodedPass)}@${host}${suffix}`;
+        }
+      }
+    }
+  }
+
   return { uri: cleaned, present: true };
 }
 

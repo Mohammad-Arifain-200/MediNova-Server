@@ -5,7 +5,7 @@ import path from 'path';
 import { emitDataChange, subscribeEvents } from './server/events.ts';
 import { runHealthTriage } from './server/gemini.ts';
 import {
-  AuthedRequest,
+  type AuthedRequest,
   clearSessionCookie,
   getOptionalUser,
   hashPassword,
@@ -13,7 +13,7 @@ import {
   requireAuth,
   requireRole,
   sanitizeString,
-  ServerUserRole,
+  type ServerUserRole,
   setSessionCookie,
   signJwt,
   validatePasswordStrength,
@@ -27,9 +27,9 @@ import {
   getDb,
   hasSlotCollision,
   hydrateDbFromMongo,
-  PaymentMethod,
+  type PaymentMethod,
   saveDb,
-  StoredVitalReading,
+  type StoredVitalReading,
   sweepExpiredAppointments,
   toPublicUser,
 } from './server/store.ts';
@@ -109,6 +109,18 @@ export async function createApiApp() {
     hydrateDbFromMongo(remoteSnapshot);
   } else {
     getDb();
+  }
+
+  // Root status route for split serverless deployments (Vercel)
+  if (isVercel) {
+    app.get('/', (_req, res) => {
+      res.json({
+        ok: true,
+        service: 'medinova-api',
+        health: '/api/health',
+        database: getDatabaseStatus(),
+      });
+    });
   }
 
   // Health check + live integration readiness (booleans only, never secrets)
@@ -763,10 +775,10 @@ export async function createApiApp() {
       res.status(404).json({ error: 'Specialist not found.' });
       return;
     }
-    if (user.savedDoctorIds.includes(String(Array.isArray(doctorId) ? doctorId[0] : doctorId))) {
+    if (user.savedDoctorIds.includes(doctorId)) {
       user.savedDoctorIds = user.savedDoctorIds.filter((id) => id !== doctorId);
     } else {
-      user.savedDoctorIds.push(String(Array.isArray(doctorId) ? doctorId[0] : doctorId));
+      user.savedDoctorIds.push(doctorId);
     }
     saveDb();
     emitDataChange('users', 'Saved doctors updated');
@@ -1267,7 +1279,12 @@ export async function createApiApp() {
     }
 
     let baseUrl = '';
-    const configuredUrl = process.env.APP_URL?.trim();
+    const originHeader =
+      typeof req.headers.origin === 'string' && isOriginAllowed(req.headers.origin, allowedOrigins)
+        ? req.headers.origin.trim()
+        : '';
+    const configuredUrl =
+      process.env.CLIENT_URL?.trim() || originHeader || process.env.APP_URL?.trim();
     if (configuredUrl) {
       try {
         const parsed = new URL(configuredUrl);
@@ -3086,7 +3103,7 @@ async function bootstrap() {
   // Frontend Serving (Vite in dev, static dist + SPA fallback in prod)
   // ---------------------------------------------------------------------------
   if (!isProd) {
-    const { createServer: createViteServer } = await import(String('vite'));
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
