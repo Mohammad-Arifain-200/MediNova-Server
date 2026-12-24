@@ -145,7 +145,7 @@ Clinical accuracy & communication guidelines:
     },
   });
 
-  const rawText = interaction.output_text?.trim();
+  const rawText = (interaction as { output_text?: string; text?: string }).output_text?.trim() ?? (interaction as { text?: string }).text?.trim();
   if (!rawText) {
     throw new Error('EMPTY_AI_RESPONSE');
   }

@@ -763,10 +763,10 @@ export async function createApiApp() {
       res.status(404).json({ error: 'Specialist not found.' });
       return;
     }
-    if (user.savedDoctorIds.includes(doctorId)) {
+    if (user.savedDoctorIds.includes(String(Array.isArray(doctorId) ? doctorId[0] : doctorId))) {
       user.savedDoctorIds = user.savedDoctorIds.filter((id) => id !== doctorId);
     } else {
-      user.savedDoctorIds.push(doctorId);
+      user.savedDoctorIds.push(String(Array.isArray(doctorId) ? doctorId[0] : doctorId));
     }
     saveDb();
     emitDataChange('users', 'Saved doctors updated');
@@ -3086,7 +3086,7 @@ async function bootstrap() {
   // Frontend Serving (Vite in dev, static dist + SPA fallback in prod)
   // ---------------------------------------------------------------------------
   if (!isProd) {
-    const { createServer: createViteServer } = await import('vite');
+    const { createServer: createViteServer } = await import(String('vite'));
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
