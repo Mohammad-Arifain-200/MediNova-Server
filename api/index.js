@@ -2610,7 +2610,7 @@ async function syncCollectionsToMongo(snapshot, opts) {
             await col.bulkWrite(
               docs.map((doc) => ({
                 replaceOne: {
-                  filter: { id: doc.id },
+                  filter: { id: String(doc.id) },
                   replacement: doc,
                   upsert: true
                 }
@@ -3271,7 +3271,7 @@ Clinical accuracy & communication guidelines:
       }
     }
   });
-  const rawText = interaction.output_text?.trim();
+  const rawText = interaction.output_text?.trim() ?? interaction.text?.trim();
   if (!rawText) {
     throw new Error("EMPTY_AI_RESPONSE");
   }

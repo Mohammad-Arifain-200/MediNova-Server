@@ -192,7 +192,7 @@ async function syncCollectionsToMongo(
             await col.bulkWrite(
               docs.map((doc) => ({
                 replaceOne: {
-                  filter: { id: doc.id },
+                  filter: { id: String(doc.id) },
                   replacement: doc,
                   upsert: true,
                 },
