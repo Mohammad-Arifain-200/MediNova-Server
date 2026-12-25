@@ -754,8 +754,41 @@ export async function createApiApp() {
       user.avatar = candidate;
     }
 
+    if (user.role === 'doctor' && user.doctorId) {
+      const linkedDoc = db.doctors.find((d) => d.id === user.doctorId);
+      if (linkedDoc) {
+        if (req.body?.name) linkedDoc.name = user.name;
+        if (req.body?.city !== undefined && String(req.body.city).trim()) {
+          linkedDoc.city = sanitizeString(req.body.city, 80);
+        }
+        if (req.body?.hospital !== undefined && String(req.body.hospital).trim()) {
+          linkedDoc.hospital = sanitizeString(req.body.hospital, 140);
+          user.hospital = linkedDoc.hospital;
+        }
+        if (req.body?.bio !== undefined) {
+          linkedDoc.about = sanitizeString(req.body.bio, 800);
+        }
+        if (req.body?.departmentId) {
+          const dept = db.departments.find((d) => d.id === sanitizeString(req.body.departmentId, 80));
+          if (dept) {
+            linkedDoc.departmentId = dept.id;
+            linkedDoc.specialty = dept.name;
+            user.specialty = dept.name;
+          }
+        }
+        const parsedFee = Number(req.body?.fee);
+        if (Number.isFinite(parsedFee) && parsedFee >= 100 && parsedFee <= 50000) {
+          linkedDoc.fee = parsedFee;
+        }
+        const parsedExp = Number(req.body?.experienceYears);
+        if (Number.isFinite(parsedExp) && parsedExp >= 0 && parsedExp <= 80) {
+          linkedDoc.experienceYears = parsedExp;
+        }
+      }
+    }
+
     saveDb();
-    emitDataChange('users', 'Profile updated');
+    emitDataChange(user.role === 'doctor' ? ['users', 'doctors', 'departments'] : 'users', 'Profile updated');
     res.json({ user: toPublicUser(user) });
   });
 
@@ -1089,6 +1122,12 @@ export async function createApiApp() {
           p.status = 'Partial Refund';
           p.refundAmount = refund;
         }
+      }
+    }
+    if (req.user!.role === 'admin' && typeof req.body?.paymentStatus === 'string') {
+      const nextPay = sanitizeString(req.body.paymentStatus, 24);
+      if (['Paid', 'Unpaid', 'Refunded', 'Partial Refund'].includes(nextPay)) {
+        apt.paymentStatus = nextPay as typeof apt.paymentStatus;
       }
     }
     if (typeof req.body?.notes === 'string') {
@@ -2208,6 +2247,63 @@ export async function createApiApp() {
     saveDb();
     emitDataChange('departments', 'Department added');
     res.status(201).json({ department: dept });
+  });
+
+  app.patch('/api/admin/departments/:id', requireRole('admin'), (req, res) => {
+    const db = getDb();
+    const dept = db.departments.find((d) => d.id === req.params.id);
+    if (!dept) {
+      res.status(404).json({ error: 'Department not found.' });
+      return;
+    }
+    const nextName = sanitizeString(req.body?.name, 80);
+    const nextDesc = sanitizeString(req.body?.description, 320);
+    if (nextName && nextName !== dept.name) {
+      if (db.departments.some((d) => d.id !== dept.id && d.name.toLowerCase() === nextName.toLowerCase())) {
+        res.status(409).json({ error: 'A department with this name already exists.' });
+        return;
+      }
+      const oldName = dept.name;
+      dept.name = nextName;
+      for (const doc of db.doctors) {
+        if (doc.departmentId === dept.id || doc.specialty === oldName) {
+          doc.specialty = nextName;
+        }
+      }
+    }
+    if (nextDesc) dept.description = nextDesc;
+    if (req.body?.feeRange !== undefined) {
+      const fr = sanitizeString(req.body.feeRange, 50);
+      if (fr) dept.feeRange = fr;
+    }
+    if (req.body?.avgWait !== undefined) {
+      const aw = sanitizeString(req.body.avgWait, 30);
+      if (aw) dept.avgWait = aw;
+    }
+    if (req.body?.status === 'Active' || req.body?.status === 'Inactive') {
+      (dept as { status?: 'Active' | 'Inactive' }).status = req.body.status;
+    }
+    saveDb();
+    emitDataChange(['departments', 'doctors'], 'Department updated');
+    res.json({ department: dept });
+  });
+
+  app.delete('/api/admin/departments/:id', requireRole('admin'), (req, res) => {
+    const db = getDb();
+    const dept = db.departments.find((d) => d.id === req.params.id);
+    if (!dept) {
+      res.status(404).json({ error: 'Department not found.' });
+      return;
+    }
+    const assigned = db.doctors.some((d) => d.departmentId === dept.id || d.specialty === dept.name);
+    if (assigned) {
+      res.status(409).json({ error: 'Reassign specialists before deleting this department.' });
+      return;
+    }
+    db.departments = db.departments.filter((d) => d.id !== dept.id);
+    saveDb();
+    emitDataChange('departments', 'Department deleted');
+    res.json({ deleted: dept.id });
   });
 
   app.get('/api/admin/users', requireRole('admin'), (_req, res) => {
