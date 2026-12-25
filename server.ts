@@ -423,8 +423,8 @@ export async function createApiApp() {
       res.status(400).json({ error: pwdErr });
       return;
     }
-    if (db.users.some((u) => u.email.toLowerCase() === email)) {
-      res.status(409).json({ error: 'An account with this email already exists.' });
+    if (db.users.some((u) => u.email.toLowerCase() === email && u.role === role)) {
+      res.status(409).json({ error: `An account with this email already exists in the ${role} portal.` });
       return;
     }
     if (role === 'doctor' && !bmdcReg) {
@@ -678,32 +678,56 @@ export async function createApiApp() {
       const name = verifiedName;
       const claims = { picture: verifiedPicture };
 
-      let user = db.users.find((u) => u.email.toLowerCase() === email);
-      if (user && user.role !== role) {
-        res.status(403).json({
-          error: `This Google email is already registered under the ${user.role} portal.`,
-        });
+      let user = db.users.find((u) => u.email.toLowerCase() === email && u.role === role);
+      if (user?.suspended) {
+        res.status(403).json({ error: 'This account is currently suspended. Contact support.' });
         return;
       }
       if (!user) {
+        const displayName =
+          role === 'doctor' && !name.toLowerCase().startsWith('dr.') ? `Dr. ${name}` : name;
+        let newDoctorId: string | undefined;
+        let newBmdcReg: string | undefined;
+        if (role === 'doctor') {
+          newDoctorId = createId('dr');
+          newBmdcReg = `PENDING-${Date.now().toString().slice(-5)}`;
+          db.applications.unshift({
+            id: createId('app'),
+            name: displayName,
+            specialty: 'General Medicine',
+            hospital: 'MediNova Partner Clinic',
+            city: 'Dhaka',
+            bmdcReg: newBmdcReg,
+            submittedAt: new Date().toLocaleDateString('en-GB', {
+              day: '2-digit',
+              month: 'short',
+              year: 'numeric',
+            }),
+            fee: 1000,
+            status: 'Pending',
+          });
+        }
         user = {
           id: createId(role === 'doctor' ? 'doc' : 'usr'),
-          name,
+          name: displayName,
           email,
           role,
           city: 'Dhaka',
           avatar: claims.picture && isValidSafeUrl(claims.picture) ? claims.picture : undefined,
-          doctorId: role === 'doctor' ? db.doctors[0]?.id : undefined,
-          specialty: role === 'doctor' ? db.doctors[0]?.specialty : undefined,
-          hospital: role === 'doctor' ? db.doctors[0]?.hospital : undefined,
-          bmdcReg: role === 'doctor' ? db.doctors[0]?.bmdcReg : undefined,
+          doctorId: newDoctorId,
+          bmdcReg: newBmdcReg,
+          specialty: role === 'doctor' ? 'General Medicine' : undefined,
+          hospital: role === 'doctor' ? 'MediNova Partner Clinic' : undefined,
           savedDoctorIds: [],
           provider: 'google',
           createdAt: new Date().toISOString(),
         };
         db.users.unshift(user);
         saveDb();
-        emitDataChange('users', 'New Google account registered');
+        emitDataChange(
+          role === 'doctor' ? ['users', 'applications'] : 'users',
+          'New Google account registered'
+        );
       }
 
       const token = signJwt({
