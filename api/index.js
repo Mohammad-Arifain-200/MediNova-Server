@@ -45,7 +45,7 @@ data: ${payload}
 import { GoogleGenAI } from "@google/genai";
 
 // server/store.ts
-import crypto from "crypto";
+import crypto2 from "crypto";
 import fs from "fs";
 import path from "path";
 
@@ -2463,6 +2463,7 @@ var INITIAL_LAB_REPORTS = [
 ];
 
 // server/mongo.ts
+import crypto from "crypto";
 import mongoose from "mongoose";
 var StateSchema = new mongoose.Schema(
   {
@@ -2473,9 +2474,28 @@ var StateSchema = new mongoose.Schema(
   { collection: "caresync_state" }
 );
 var StateModel = mongoose.models.CareSyncState || mongoose.model("CareSyncState", StateSchema);
+var ENTITY_COLLECTIONS = [
+  { stateKey: "users", collectionName: "users" },
+  { stateKey: "doctors", collectionName: "doctors" },
+  { stateKey: "departments", collectionName: "departments" },
+  { stateKey: "appointments", collectionName: "appointments" },
+  { stateKey: "payments", collectionName: "payments" },
+  { stateKey: "prescriptions", collectionName: "prescriptions" },
+  { stateKey: "labReports", collectionName: "lab_reports" },
+  { stateKey: "applications", collectionName: "applications" },
+  { stateKey: "tickets", collectionName: "tickets" },
+  { stateKey: "testimonials", collectionName: "testimonials" },
+  { stateKey: "vitals", collectionName: "vitals" },
+  { stateKey: "whatsappLogs", collectionName: "whatsapp_logs" },
+  { stateKey: "reminders", collectionName: "reminders" }
+];
+var SETTINGS_COLLECTION = "settings";
 var connected = false;
 var lastError = "";
 var lastSyncedUpdatedAtMs = 0;
+var ensuredEmptyCollections = false;
+var lastCollectionHashes = /* @__PURE__ */ new Map();
+var lastCollectionCounts = {};
 function isMongoConnected() {
   return connected && mongoose.connection.readyState === 1;
 }
@@ -2529,12 +2549,154 @@ function normalizeMongoUri(raw) {
   }
   return { uri: cleaned, present: true };
 }
+function hashPayload(value) {
+  return crypto.createHash("sha1").update(JSON.stringify(value)).digest("hex");
+}
+function sanitizeDocForMongo(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const copy = { ...raw };
+  delete copy._id;
+  if (typeof copy.id !== "string" || !copy.id.trim()) return null;
+  return copy;
+}
+async function ensureCollectionsExist() {
+  if (ensuredEmptyCollections || !isMongoConnected()) return;
+  const mongoDb = mongoose.connection.db;
+  if (!mongoDb) return;
+  try {
+    const existing = await mongoDb.listCollections({}, { nameOnly: true }).toArray();
+    const names = new Set(existing.map((c) => c.name));
+    const required = [
+      ...ENTITY_COLLECTIONS.map((c) => c.collectionName),
+      SETTINGS_COLLECTION
+    ];
+    for (const name of required) {
+      if (!names.has(name)) {
+        await mongoDb.createCollection(name).catch(() => {
+        });
+      }
+    }
+    ensuredEmptyCollections = true;
+  } catch (err) {
+    console.warn(
+      "MongoDB createCollection check skipped:",
+      err instanceof Error ? err.message : err
+    );
+  }
+}
+async function syncCollectionsToMongo(snapshot, opts) {
+  if (!isMongoConnected() || !snapshot || typeof snapshot !== "object") return false;
+  const mongoDb = mongoose.connection.db;
+  if (!mongoDb) return false;
+  const state = snapshot;
+  const force = Boolean(opts?.force);
+  try {
+    await ensureCollectionsExist();
+    const tasks = [];
+    const nextCounts = { ...lastCollectionCounts };
+    for (const { stateKey, collectionName } of ENTITY_COLLECTIONS) {
+      const rawList = Array.isArray(state[stateKey]) ? state[stateKey] : [];
+      const docs = rawList.map(sanitizeDocForMongo).filter((d) => d !== null);
+      nextCounts[collectionName] = docs.length;
+      const digest = hashPayload(docs);
+      if (!force && lastCollectionHashes.get(collectionName) === digest) {
+        continue;
+      }
+      tasks.push(
+        (async () => {
+          const col = mongoDb.collection(collectionName);
+          const ids = docs.map((d) => String(d.id));
+          if (docs.length > 0) {
+            await col.bulkWrite(
+              docs.map((doc) => ({
+                replaceOne: {
+                  filter: { id: doc.id },
+                  replacement: doc,
+                  upsert: true
+                }
+              })),
+              { ordered: false }
+            );
+            await col.deleteMany({ id: { $nin: ids } });
+          } else {
+            await col.deleteMany({});
+          }
+          lastCollectionHashes.set(collectionName, digest);
+        })()
+      );
+    }
+    const settingsDoc = {
+      id: "admin_config",
+      adminSetupComplete: Boolean(state.adminSetupComplete),
+      ...typeof state.adminPasswordHash === "string" && state.adminPasswordHash ? { adminPasswordHash: state.adminPasswordHash } : {},
+      updatedAt: (/* @__PURE__ */ new Date()).toISOString()
+    };
+    nextCounts[SETTINGS_COLLECTION] = 1;
+    const settingsHash = hashPayload({
+      adminSetupComplete: settingsDoc.adminSetupComplete,
+      adminPasswordHash: settingsDoc.adminPasswordHash ?? ""
+    });
+    if (force || lastCollectionHashes.get(SETTINGS_COLLECTION) !== settingsHash) {
+      tasks.push(
+        (async () => {
+          await mongoDb.collection(SETTINGS_COLLECTION).replaceOne(
+            { id: "admin_config" },
+            settingsDoc,
+            { upsert: true }
+          );
+          lastCollectionHashes.set(SETTINGS_COLLECTION, settingsHash);
+        })()
+      );
+    }
+    await Promise.all(tasks);
+    lastCollectionCounts = nextCounts;
+    return true;
+  } catch (err) {
+    lastError = err instanceof Error ? err.message : "MongoDB collection sync failed.";
+    console.error("MongoDB collection sync error:", lastError);
+    return false;
+  }
+}
+async function readSnapshotFromCollections() {
+  if (!isMongoConnected()) return null;
+  const mongoDb = mongoose.connection.db;
+  if (!mongoDb) return null;
+  try {
+    const reconstructed = { adminSetupComplete: false };
+    let totalDocs = 0;
+    await Promise.all(
+      ENTITY_COLLECTIONS.map(async ({ stateKey, collectionName }) => {
+        const docs = await mongoDb.collection(collectionName).find({}, { projection: { _id: 0 } }).toArray();
+        reconstructed[stateKey] = docs;
+        totalDocs += docs.length;
+        lastCollectionCounts[collectionName] = docs.length;
+        lastCollectionHashes.set(collectionName, hashPayload(docs));
+      })
+    );
+    const settingsDoc = await mongoDb.collection(SETTINGS_COLLECTION).findOne({ id: "admin_config" }, { projection: { _id: 0 } });
+    if (settingsDoc) {
+      reconstructed.adminSetupComplete = Boolean(settingsDoc.adminSetupComplete);
+      if (typeof settingsDoc.adminPasswordHash === "string" && settingsDoc.adminPasswordHash) {
+        reconstructed.adminPasswordHash = settingsDoc.adminPasswordHash;
+      }
+      lastCollectionCounts[SETTINGS_COLLECTION] = 1;
+    }
+    return totalDocs > 0 ? reconstructed : null;
+  } catch (err) {
+    console.warn(
+      "MongoDB collection restore skipped:",
+      err instanceof Error ? err.message : err
+    );
+    return null;
+  }
+}
 function getDatabaseStatus() {
   const { uri } = normalizeMongoUri(process.env.MONGODB_URI);
   return {
     mode: isMongoConnected() ? "mongodb" : "local-json",
     connected: isMongoConnected(),
     configured: Boolean(uri),
+    ...Object.keys(lastCollectionCounts).length > 0 ? { collections: { ...lastCollectionCounts } } : {},
     ...lastError ? { error: lastError } : {}
   };
 }
@@ -2557,7 +2719,16 @@ async function connectMongoIfConfigured() {
     if (doc?.updatedAt) {
       lastSyncedUpdatedAtMs = new Date(doc.updatedAt).getTime();
     }
-    return doc?.payload ?? null;
+    if (doc?.payload) {
+      await syncCollectionsToMongo(doc.payload, { force: true });
+      return doc.payload;
+    }
+    const fromCollections = await readSnapshotFromCollections();
+    if (fromCollections) {
+      await persistSnapshotToMongoAsync(fromCollections);
+      return fromCollections;
+    }
+    return null;
   } catch (err) {
     connected = false;
     lastError = err instanceof Error ? err.message : "MongoDB connection failed.";
@@ -2576,23 +2747,44 @@ async function syncMongoSnapshotIfStale() {
     if (doc?.updatedAt) {
       lastSyncedUpdatedAtMs = new Date(doc.updatedAt).getTime();
     }
+    if (doc?.payload && typeof doc.payload === "object") {
+      const state = doc.payload;
+      for (const { stateKey, collectionName } of ENTITY_COLLECTIONS) {
+        if (Array.isArray(state[stateKey])) {
+          const docs = state[stateKey].map(sanitizeDocForMongo).filter((d) => d !== null);
+          lastCollectionCounts[collectionName] = docs.length;
+          lastCollectionHashes.set(collectionName, hashPayload(docs));
+        }
+      }
+      lastCollectionCounts[SETTINGS_COLLECTION] = 1;
+      lastCollectionHashes.set(
+        SETTINGS_COLLECTION,
+        hashPayload({
+          adminSetupComplete: Boolean(state.adminSetupComplete),
+          adminPasswordHash: typeof state.adminPasswordHash === "string" ? state.adminPasswordHash : ""
+        })
+      );
+    }
     return doc?.payload ?? null;
   } catch (err) {
     console.warn("MongoDB staleness check skipped:", err instanceof Error ? err.message : err);
     return null;
   }
 }
-async function persistSnapshotToMongoAsync(snapshot) {
+async function persistSnapshotToMongoAsync(snapshot, opts) {
   if (!isMongoConnected()) return false;
   try {
     const now = /* @__PURE__ */ new Date();
-    const updated = await StateModel.findOneAndUpdate(
-      { key: "primary" },
-      { payload: snapshot, updatedAt: now },
-      { upsert: true, new: true }
-    ).lean();
+    const [updated, collectionsOk] = await Promise.all([
+      StateModel.findOneAndUpdate(
+        { key: "primary" },
+        { payload: snapshot, updatedAt: now },
+        { upsert: true, new: true }
+      ).lean(),
+      syncCollectionsToMongo(snapshot, { force: opts?.forceCollections })
+    ]);
     lastSyncedUpdatedAtMs = updated?.updatedAt ? new Date(updated.updatedAt).getTime() : now.getTime();
-    return true;
+    return collectionsOk;
   } catch (err) {
     lastError = err instanceof Error ? err.message : "MongoDB snapshot sync failed.";
     console.error("MongoDB snapshot sync error:", lastError);
@@ -2802,16 +2994,16 @@ function saveDb() {
     dbDirtyForMongo = true;
   }
 }
-async function flushDbToMongo() {
-  if (!dbDirtyForMongo || !memoryState || !isMongoConnected()) return;
+async function flushDbToMongo(force = false) {
+  if (!dbDirtyForMongo && !force || !memoryState || !isMongoConnected()) return;
   dbDirtyForMongo = false;
-  const ok = await persistSnapshotToMongoAsync(memoryState);
+  const ok = await persistSnapshotToMongoAsync(memoryState, { forceCollections: force });
   if (!ok) {
     dbDirtyForMongo = true;
   }
 }
 function createId(prefix) {
-  return `${prefix}-${crypto.randomBytes(5).toString("hex")}`;
+  return `${prefix}-${crypto2.randomBytes(5).toString("hex")}`;
 }
 function toPublicUser(user) {
   const { passwordHash: _removed, ...rest } = user;
@@ -2828,6 +3020,15 @@ function sweepExpiredAppointments() {
         apt.status = "Cancelled";
         apt.autoCancelledReason = "Automatically cancelled after 2 hours without payment (AI booking hold).";
         cancelledCount += 1;
+        const doc = db.doctors.find((d) => d.id === apt.doctorId);
+        if (doc && Array.isArray(doc.slots)) {
+          const matchedSlot = doc.slots.find(
+            (s) => s.time.toLowerCase() === apt.time.toLowerCase() && (s.date.toLowerCase() === apt.date.toLowerCase() || s.mode === apt.mode)
+          );
+          if (matchedSlot) {
+            matchedSlot.available = true;
+          }
+        }
         for (const p of db.payments) {
           if (p.appointmentId === apt.id && p.status === "Pending") {
             p.status = "Cancelled";
@@ -2975,11 +3176,18 @@ function getAiClient() {
   }
   return cachedClient;
 }
+var BANGLISH_HINT_REGEX = /\b(ami|amar|amake|amader|tumi|tomar|apni|apnar|koro|korun|korte|korbo|korchi|kortesi|chai|chacchi|lagbe|dorkar|daktar|dekhabo|dekhate|dekhben|ache|ase|nai|nei|hobe|hoy|hoise|hoyeche|kore|dao|din|den|kemon|kothay|kobe|kokhon|keno|ki|kisu|kichu|bhalo|valo|kharap|khub|onek|ektu|ekta|ekti|akta|shomossa|somossa|betha|byatha|jor|jwar|kashi|sordi|thanda|matha|gola|pet|buk|buke|hatu|komor|chulkani|chokh|daat|dat|aaj|aj|ajke|kal|kalke|agamikal|porshu|sokal|dupur|bikal|bikel|shondha|sondha|rat|rate|raat|ekhon|jekono|taratari|taka|koto|parbo|parchi|parina|bolo|bolen|bolun|khabar|khao|khete|osudh|oshudh|presar|suger|diabetis|gastrik|serial|boking|bok|batil)\b/i;
+var ENGLISH_HINT_REGEX = /\b(the|is|are|was|were|have|has|had|can|could|would|should|will|want|need|please|hello|hi|hey|good|morning|evening|night|today|tomorrow|book|booking|appointment|doctor|specialist|fever|cough|cold|pain|chest|headache|migraine|stomach|skin|rash|itch|allergy|child|baby|kidney|liver|heart|pressure|blood|sugar|diabetes|thyroid|tooth|dental|eye|vision|ear|throat|bone|joint|knee|back|sleep|anxiety|stress|depression|mental|pregnant|pregnancy|period|medicine|prescription|symptom|symptoms|check|help|what|which|when|where|how|why|feeling|feel|suffering|days|week|hours)\b/i;
+function detectMessageLanguage(text, fallback) {
+  if (/[\u0980-\u09FF]/.test(text)) return "bn";
+  if (BANGLISH_HINT_REGEX.test(text)) return "bn";
+  if (ENGLISH_HINT_REGEX.test(text)) return "en";
+  return fallback === "bn" || fallback === "en" ? fallback : "en";
+}
 function buildLanguageRule(text, preferredLang) {
-  const hasBanglaScript = /[\u0980-\u09FF]/.test(text);
-  const lang = preferredLang === "bn" || preferredLang === "en" ? preferredLang : hasBanglaScript ? "bn" : "en";
+  const lang = detectMessageLanguage(text, preferredLang);
   if (lang === "bn") {
-    return 'Respond strictly in clear, warm, natural Bangla (\u09AC\u09BE\u0982\u09B2\u09BE) for EVERY text field (summary, departmentName, possibleCauses, selfCareTips, redFlags, recommendedQuestions, safetyDisclaimer), and set language="bn".';
+    return 'Respond strictly in clear, warm, natural Bangla (\u09AC\u09BE\u0982\u09B2\u09BE) script for EVERY text field (summary, departmentName, possibleCauses, selfCareTips, redFlags, recommendedQuestions, safetyDisclaimer), even if the patient typed in Romanized Banglish, and set language="bn".';
   }
   return 'Respond strictly in clear, warm, accurate English for EVERY text field, and set language="en".';
 }
@@ -3063,7 +3271,7 @@ Clinical accuracy & communication guidelines:
       }
     }
   });
-  const rawText = interaction.output_text?.trim() ?? interaction.text?.trim();
+  const rawText = interaction.output_text?.trim();
   if (!rawText) {
     throw new Error("EMPTY_AI_RESPONSE");
   }
@@ -3071,9 +3279,9 @@ Clinical accuracy & communication guidelines:
 }
 
 // server/security.ts
-import crypto2 from "crypto";
+import crypto3 from "crypto";
 var SESSION_COOKIE = "medinova_session";
-var EPHEMERAL_SECRET = crypto2.randomBytes(32).toString("hex");
+var EPHEMERAL_SECRET = crypto3.randomBytes(32).toString("hex");
 function getJwtSecret() {
   return process.env.JWT_SECRET?.trim() || EPHEMERAL_SECRET;
 }
@@ -3099,7 +3307,7 @@ function signJwt(payload, expiresInSeconds = 60 * 60 * 24 * 7) {
   const body = base64UrlEncode(JSON.stringify(fullPayload));
   const data = `${header}.${body}`;
   const sig = base64UrlEncode(
-    crypto2.createHmac("sha256", getJwtSecret()).update(data).digest()
+    crypto3.createHmac("sha256", getJwtSecret()).update(data).digest()
   );
   return `${data}.${sig}`;
 }
@@ -3110,11 +3318,11 @@ function verifyJwt(token) {
     const [header, body, sig] = parts;
     const data = `${header}.${body}`;
     const expected = base64UrlEncode(
-      crypto2.createHmac("sha256", getJwtSecret()).update(data).digest()
+      crypto3.createHmac("sha256", getJwtSecret()).update(data).digest()
     );
     const sigBuf = Buffer.from(sig);
     const expBuf = Buffer.from(expected);
-    if (sigBuf.length !== expBuf.length || !crypto2.timingSafeEqual(sigBuf, expBuf)) {
+    if (sigBuf.length !== expBuf.length || !crypto3.timingSafeEqual(sigBuf, expBuf)) {
       return null;
     }
     const parsed = JSON.parse(base64UrlDecode(body));
@@ -3126,17 +3334,17 @@ function verifyJwt(token) {
   }
 }
 function hashPassword(password) {
-  const salt = crypto2.randomBytes(16).toString("hex");
-  const derived = crypto2.scryptSync(password, salt, 64).toString("hex");
+  const salt = crypto3.randomBytes(16).toString("hex");
+  const derived = crypto3.scryptSync(password, salt, 64).toString("hex");
   return `${salt}:${derived}`;
 }
 function verifyPassword(password, storedHash) {
   const [salt, key] = storedHash.split(":");
   if (!salt || !key) return false;
-  const derived = crypto2.scryptSync(password, salt, 64);
+  const derived = crypto3.scryptSync(password, salt, 64);
   const keyBuf = Buffer.from(key, "hex");
   if (derived.length !== keyBuf.length) return false;
-  return crypto2.timingSafeEqual(derived, keyBuf);
+  return crypto3.timingSafeEqual(derived, keyBuf);
 }
 function validatePasswordStrength(password) {
   if (typeof password !== "string" || password.length < 8) {
@@ -3319,6 +3527,7 @@ async function createApiApp() {
     hydrateDbFromMongo(remoteSnapshot);
   } else {
     getDb();
+    await flushDbToMongo(true);
   }
   app.use("/api", async (req, res, next) => {
     if (req.path === "/health" || req.path === "/events") {
@@ -5142,9 +5351,9 @@ Open MediNova to confirm your appointment slot.`;
       return;
     }
     const requestedLang = sanitizeString(req.body?.lang, 16).toLowerCase();
-    const isBanglaScript = /[\u0980-\u09FF]/.test(rawMsg);
+    const fallbackLang = requestedLang === "bn" || requestedLang === "en" ? requestedLang : "en";
     const lower = rawMsg.toLowerCase();
-    const lang = requestedLang === "bn" || requestedLang === "en" ? requestedLang : isBanglaScript ? "bn" : "en";
+    const lang = detectMessageLanguage(rawMsg, fallbackLang);
     const t = (bn, en) => lang === "bn" ? bn : en;
     const authUser = getOptionalUser(req);
     const patient = authUser ? db.users.find((u) => u.id === authUser.sub) : null;
@@ -5509,15 +5718,58 @@ Open MediNova to confirm your appointment slot.`;
     const wantsOffline = /\b(offline|in-person|in person|chamber|hospital|visit|অফলাইন|চেম্বার|সরাসরি)\b/i.test(rawMsg) || lower.includes("\u0985\u09AB\u09B2\u09BE\u0987\u09A8") || lower.includes("\u099A\u09C7\u09AE\u09CD\u09AC\u09BE\u09B0");
     if (wantsOnline && !wantsOffline) draft.mode = "Online Video";
     else if (wantsOffline && !wantsOnline) draft.mode = "In-Person";
-    const timeMatch = rawMsg.match(/\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i);
-    if (timeMatch) {
-      const hr = Number(timeMatch[1]);
-      const min = timeMatch[2] || "00";
-      const meridiem = timeMatch[3].toUpperCase();
-      if (hr >= 1 && hr <= 12) {
-        draft.time = `${hr}:${min} ${meridiem}`;
+    const asciiMsg = rawMsg.replace(
+      /[০-৯]/g,
+      (ch) => String("\u09E6\u09E7\u09E8\u09E9\u09EA\u09EB\u09EC\u09ED\u09EE\u09EF".indexOf(ch))
+    );
+    const asciiLower = asciiMsg.toLowerCase();
+    const parseExplicitTime = () => {
+      const match12 = asciiMsg.match(/\b(\d{1,2})(?:[:.](\d{2}))?\s*(a\.?m\.?|p\.?m\.?)\b/i);
+      if (match12) {
+        const hr = Number(match12[1]);
+        const min = match12[2] || "00";
+        const mer = match12[3].toLowerCase().startsWith("p") ? "PM" : "AM";
+        if (hr >= 1 && hr <= 12 && Number(min) <= 59) {
+          return `${hr}:${min} ${mer}`;
+        }
       }
-    }
+      const bnPeriodMatch = asciiLower.match(
+        /(সকাল|সকালে|ভোর|দুপুর|দুপুরে|বিকাল|বিকালে|বিকেল|বিকেলে|সন্ধ্যা|সন্ধ্যায়|রাত|রাতে|sokal|sokale|dupur|dupure|bikal|bikale|bikel|shondha|sondha|rat|rate|raat)\s*(\d{1,2})(?:[:.](\d{2}))?/i
+      );
+      if (bnPeriodMatch) {
+        const period = bnPeriodMatch[1];
+        let hr = Number(bnPeriodMatch[2]);
+        const min = bnPeriodMatch[3] || "00";
+        const isMorning = /সকাল|ভোর|sokal/.test(period);
+        if (hr >= 1 && hr <= 12 && Number(min) <= 59) {
+          const mer = isMorning && hr < 12 ? "AM" : "PM";
+          return `${hr}:${min} ${mer}`;
+        }
+      }
+      const match24 = asciiMsg.match(/\b([01]?\d|2[0-3]):([0-5]\d)\b/);
+      if (match24) {
+        const rawHr = Number(match24[1]);
+        const min = match24[2];
+        if (rawHr >= 13) {
+          return `${rawHr - 12}:${min} PM`;
+        }
+        if (rawHr === 12) {
+          return `12:${min} PM`;
+        }
+        if (rawHr === 0) {
+          return `12:${min} AM`;
+        }
+        if (draft.active) {
+          return `${rawHr}:${min} ${rawHr >= 8 && rawHr <= 11 ? "AM" : "PM"}`;
+        }
+      }
+      return void 0;
+    };
+    const parsedTime = parseExplicitTime();
+    if (parsedTime) draft.time = parsedTime;
+    const wantsQuickBooking = /\b(any doctor|any specialist|any time|anytime|any slot|first available|earliest|asap|book now|book it|confirm now|jekono|ekhon|taratari)\b/i.test(
+      asciiLower
+    ) || lower.includes("\u09AF\u09C7\u0995\u09CB\u09A8\u09CB") || lower.includes("\u09AF\u09C7\u0995\u09CB\u09A8") || lower.includes("\u09AF\u09C7 \u0995\u09CB\u09A8\u09CB") || lower.includes("\u09A4\u09BE\u09A1\u09BC\u09BE\u09A4\u09BE\u09A1\u09BC\u09BF") || lower.includes("\u098F\u0996\u09A8\u0987 \u09AC\u09C1\u0995") || lower.includes("\u09AA\u09CD\u09B0\u09A5\u09AE \u09B8\u09CD\u09B2\u099F");
     const parseDateLabel = () => {
       const isoMatch = rawMsg.match(/\b(\d{4}-\d{2}-\d{2})\b/);
       if (isoMatch) {
@@ -5530,14 +5782,14 @@ Open MediNova to confirm your appointment slot.`;
       if (dayMonthMatch) {
         return `${dayMonthMatch[1].padStart(2, "0")} ${dayMonthMatch[2].slice(0, 3).replace(/^./, (c) => c.toUpperCase())} 2026`;
       }
-      if (lower.includes("day after") || lower.includes("\u09AA\u09B0\u09B6\u09C1") || lower.includes("porshu")) {
+      if (lower.includes("day after") || lower.includes("\u09AA\u09B0\u09B6\u09C1") || /\bporshu\b/i.test(lower)) {
         return new Date(Date.now() + 2 * 864e5).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
       }
-      if (lower.includes("tomorrow") || lower.includes("\u0986\u0997\u09BE\u09AE\u09C0\u0995\u09BE\u09B2") || lower.includes("\u0995\u09BE\u09B2") || lower.includes("kal")) {
-        return new Date(Date.now() + 864e5).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
-      }
-      if (lower.includes("today") || lower.includes("\u0986\u099C\u0995\u09C7") || lower.includes("ajke")) {
+      if (lower.includes("today") || lower.includes("\u0986\u099C\u0995\u09C7") || /\b(ajke|aj)\b/i.test(lower)) {
         return (/* @__PURE__ */ new Date()).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
+      }
+      if (lower.includes("tomorrow") || lower.includes("\u0986\u0997\u09BE\u09AE\u09C0\u0995\u09BE\u09B2") || /(^|\s)কাল(\s|$)/.test(lower) || /\b(kal|kalke|agamikal)\b/i.test(lower)) {
+        return new Date(Date.now() + 864e5).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
       }
       return void 0;
     };
@@ -5563,7 +5815,7 @@ Open MediNova to confirm your appointment slot.`;
         res.json({
           lang,
           requiresAuth: true,
-          redirectToLogin: true,
+          redirectToLogin: false,
           reply: t(
             "\u0986\u09AA\u09A8\u09BE\u09B0 \u09A1\u09C7\u0987\u09B2\u09BF \u09AD\u09BE\u0987\u099F\u09BE\u09B2 (BP, Heart Rate, Glucose, BMI) \u09A6\u09C7\u0996\u09A4\u09C7 \u0985\u09A8\u09C1\u0997\u09CD\u09B0\u09B9 \u0995\u09B0\u09C7 \u0986\u0997\u09C7 Patient Account \u098F \u09B2\u0997\u0987\u09A8 \u0995\u09B0\u09C1\u09A8\u0964",
             "Please sign in to your Patient Account to view your daily vitals trend."
@@ -5595,13 +5847,34 @@ Open MediNova to confirm your appointment slot.`;
     }
     const isBookingTrigger = draft.active || [
       "book",
+      "booking",
+      "boking",
+      "bokking",
+      "booke",
+      "bok ",
       "appointment",
+      "appoinment",
+      "apointment",
+      "apoinment",
+      "apointmnt",
+      "appoinmnt",
       "schedule",
       "slot",
       "reserve",
       "serial",
+      "see doctor",
+      "see a doctor",
+      "need doctor",
+      "need a doctor",
+      "consult a doctor",
+      "daktar dekhate",
+      "daktar dekhabo",
+      "doctor lagbe",
+      "daktar lagbe",
       "\u09AC\u09C1\u0995",
       "\u0985\u09CD\u09AF\u09BE\u09AA\u09AF\u09BC\u09C7\u09A8\u09CD\u099F\u09AE\u09C7\u09A8\u09CD\u099F",
+      "\u0985\u09CD\u09AF\u09BE\u09AA\u09CB\u09AF\u09BC\u09C7\u09A8\u09CD\u099F\u09AE\u09C7\u09A8\u09CD\u099F",
+      "\u098F\u09AA\u09AF\u09BC\u09C7\u09A8\u09CD\u099F\u09AE\u09C7\u09A8\u09CD\u099F",
       "\u09B8\u09BF\u09B0\u09BF\u09AF\u09BC\u09BE\u09B2",
       "\u09A6\u09C7\u0996\u09BE\u09A4\u09C7 \u099A\u09BE\u0987",
       "\u09A6\u09C7\u0996\u09BE\u09AC\u09CB",
@@ -5617,10 +5890,10 @@ Open MediNova to confirm your appointment slot.`;
           lang,
           draft: null,
           requiresAuth: true,
-          redirectToLogin: true,
+          redirectToLogin: false,
           reply: t(
-            "\u0985\u09CD\u09AF\u09BE\u09AA\u09AF\u09BC\u09C7\u09A8\u09CD\u099F\u09AE\u09C7\u09A8\u09CD\u099F \u09AC\u09C1\u0995 \u0995\u09B0\u09BE\u09B0 \u099C\u09A8\u09CD\u09AF \u0986\u09AA\u09A8\u09BE\u0995\u09C7 \u0986\u0997\u09C7 \u09B2\u0997\u0987\u09A8 \u0995\u09B0\u09A4\u09C7 \u09B9\u09AC\u09C7\u0964 \u098F\u0996\u09A8 \u0986\u09AA\u09A8\u09BE\u0995\u09C7 \u09B2\u0997\u0987\u09A8 \u09AA\u09C7\u099C\u09C7 \u09A8\u09BF\u09AF\u09BC\u09C7 \u09AF\u09BE\u0993\u09AF\u09BC\u09BE \u09B9\u099A\u09CD\u099B\u09C7...",
-            "Please log in to book an appointment. Redirecting you to the login page..."
+            "\u0985\u09CD\u09AF\u09BE\u09AA\u09AF\u09BC\u09C7\u09A8\u09CD\u099F\u09AE\u09C7\u09A8\u09CD\u099F \u09AC\u09C1\u0995 \u0995\u09B0\u09BE\u09B0 \u099C\u09A8\u09CD\u09AF \u0985\u09A8\u09C1\u0997\u09CD\u09B0\u09B9 \u0995\u09B0\u09C7 \u0986\u0997\u09C7 \u0986\u09AA\u09A8\u09BE\u09B0 **Patient Account** \u098F \u09B2\u0997\u0987\u09A8 \u0995\u09B0\u09C1\u09A8\u0964 \u09A8\u09BF\u099A\u09C7\u09B0 \u09AC\u09BE\u099F\u09A8\u09C7 \u0995\u09CD\u09B2\u09BF\u0995 \u0995\u09B0\u09C7 \u09B2\u0997\u0987\u09A8 \u0995\u09B0\u09B2\u09C7\u0987 \u0986\u09AE\u09BF \u09B8\u09BE\u09A5\u09C7 \u09B8\u09BE\u09A5\u09C7 \u0986\u09AA\u09A8\u09BE\u09B0 \u0985\u09CD\u09AF\u09BE\u09AA\u09AF\u09BC\u09C7\u09A8\u09CD\u099F\u09AE\u09C7\u09A8\u09CD\u099F \u09AC\u09C1\u0995 \u0995\u09B0\u09C7 \u09A6\u09C7\u09AC\u0964",
+            "Please sign in to your **Patient Account** first so I can confirm and save your appointment. Tap the button below to log in."
           ),
           recommendedDoctors: []
         });
@@ -5686,6 +5959,11 @@ Now tell me what **problem or symptom** you need a doctor for (for example: feve
       const deptInCity = deptId ? cityDoctors.filter((d) => d.departmentId === deptId) : cityDoctors;
       const availableDocs = deptInCity.length > 0 ? deptInCity.slice(0, 4) : cityDoctors.length > 0 ? cityDoctors.slice(0, 4) : db.doctors.filter((d) => !d.suspended && (!deptId || d.departmentId === deptId)).slice(0, 4);
       let selectedDoctor = draft.doctorId ? db.doctors.find((d) => d.id === draft.doctorId && !d.suspended) : void 0;
+      if (!selectedDoctor && availableDocs.length > 0 && (wantsQuickBooking || Boolean(draft.mode && (draft.time || draft.date)))) {
+        selectedDoctor = availableDocs[0];
+        draft.doctorId = selectedDoctor.id;
+        if (!draft.departmentId) draft.departmentId = selectedDoctor.departmentId;
+      }
       if (!selectedDoctor) {
         const listLines = availableDocs.map((d, i) => {
           const sched2 = formatDoctorSchedule(d);
@@ -5720,6 +5998,9 @@ Please tell me **which doctor** you want, whether you prefer **Online Video or I
         return;
       }
       const sched = formatDoctorSchedule(selectedDoctor);
+      if (!draft.mode && wantsQuickBooking) {
+        draft.mode = selectedDoctor.modes.includes("Online Video") ? "Online Video" : "In-Person";
+      }
       if (!draft.mode) {
         res.json({
           lang,
@@ -5758,6 +6039,10 @@ Would you like to book **Online Video** or **In-Person (Offline)**?`
         { date: parsedDate || new Date(Date.now() + 864e5).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }), time: "4:00 PM" }
       ];
       const slotOptions = modeSlots.length > 0 ? modeSlots.map((s) => ({ date: s.date, time: s.time, label: `${s.date} \xB7 ${s.time}` })) : fallbackTimes.map((s) => ({ date: s.date, time: s.time, label: `${s.date} \xB7 ${s.time}` }));
+      if (!draft.time && wantsQuickBooking && slotOptions.length > 0) {
+        draft.date = draft.date || slotOptions[0].date;
+        draft.time = slotOptions[0].time;
+      }
       if (!draft.time) {
         const modeLabel = draft.mode === "Online Video" ? t("\u0985\u09A8\u09B2\u09BE\u0987\u09A8 \u09AD\u09BF\u09A1\u09BF\u0993", "Online Video") : t("\u0987\u09A8-\u09AA\u09BE\u09B0\u09B8\u09A8 (\u0985\u09AB\u09B2\u09BE\u0987\u09A8)", "In-Person (Offline)");
         res.json({
@@ -5813,6 +6098,14 @@ Pick or type your preferred time and I will complete the booking right away.`
         bookingRef: tokenNumber
       };
       db.appointments.unshift(newApt);
+      if (Array.isArray(selectedDoctor.slots)) {
+        const matchedSlot = selectedDoctor.slots.find(
+          (s) => s.available && s.time.toLowerCase() === newApt.time.toLowerCase() && (s.date.toLowerCase() === finalDate.toLowerCase() || s.mode === finalMode)
+        );
+        if (matchedSlot) {
+          matchedSlot.available = false;
+        }
+      }
       const deadlineLabel = new Date(deadlineIso).toLocaleTimeString("en-GB", {
         hour: "2-digit",
         minute: "2-digit"
@@ -5827,10 +6120,12 @@ Pick or type your preferred time and I will complete the booking right away.`
         reply: t(
           `\u0986\u09AA\u09A8\u09BE\u09B0 **${finalMode}** \u0985\u09CD\u09AF\u09BE\u09AA\u09AF\u09BC\u09C7\u09A8\u09CD\u099F\u09AE\u09C7\u09A8\u09CD\u099F \u09B8\u09AB\u09B2\u09AD\u09BE\u09AC\u09C7 \u09AC\u09C1\u0995 \u09B9\u09AF\u09BC\u09C7\u099B\u09C7! \u09A8\u09BF\u099A\u09C7 \u0986\u09AA\u09A8\u09BE\u09B0 **Appointment Booking Receipt** \u09A6\u09C7\u0993\u09AF\u09BC\u09BE \u09B9\u09B2\u09CB\u0964
 
-\u0985\u09A8\u09C1\u0997\u09CD\u09B0\u09B9 \u0995\u09B0\u09C7 **\u09E8 \u0998\u09A3\u09CD\u099F\u09BE\u09B0 \u09AE\u09A7\u09CD\u09AF\u09C7 (${deadlineLabel} \u098F\u09B0 \u0986\u0997\u09C7)** \u09AA\u09C7\u09AE\u09C7\u09A8\u09CD\u099F \u09B8\u09AE\u09CD\u09AA\u09A8\u09CD\u09A8 \u0995\u09B0\u09C1\u09A8\u0964 \u0995\u09CB\u09A8\u09CB \u0995\u09BE\u09B0\u09A3\u09C7 \u09A1\u09BE\u0995\u09CD\u09A4\u09BE\u09B0 \u09A6\u09C7\u0996\u09BE\u09A4\u09C7 \u09AE\u09BF\u09B8 \u0995\u09B0\u09B2\u09C7 **\u09EC\u09E6% \u099F\u09BE\u0995\u09BE \u09B0\u09BF\u09AB\u09BE\u09A8\u09CD\u09A1** \u0995\u09CD\u09B2\u09C7\u0987\u09AE \u0995\u09B0\u09A4\u09C7 \u09AA\u09BE\u09B0\u09AC\u09C7\u09A8\u0964`,
+\u26A0\uFE0F **\u0997\u09C1\u09B0\u09C1\u09A4\u09CD\u09AC\u09AA\u09C2\u09B0\u09CD\u09A3:** \u0985\u09A8\u09C1\u0997\u09CD\u09B0\u09B9 \u0995\u09B0\u09C7 **\u09E8 \u0998\u09A3\u09CD\u099F\u09BE\u09B0 \u09AE\u09A7\u09CD\u09AF\u09C7 (${deadlineLabel} \u098F\u09B0 \u0986\u0997\u09C7)** \u09AA\u09C7\u09AE\u09C7\u09A8\u09CD\u099F \u09B8\u09AE\u09CD\u09AA\u09A8\u09CD\u09A8 \u0995\u09B0\u09C1\u09A8\u0964 **\u09E8 \u0998\u09A3\u09CD\u099F\u09BE\u09B0 \u09AE\u09A7\u09CD\u09AF\u09C7 \u09AA\u09C7\u09AE\u09C7\u09A8\u09CD\u099F \u09A8\u09BE \u0995\u09B0\u09B2\u09C7 \u0986\u09AA\u09A8\u09BE\u09B0 \u0985\u09CD\u09AF\u09BE\u09AA\u09AF\u09BC\u09C7\u09A8\u09CD\u099F\u09AE\u09C7\u09A8\u09CD\u099F\u099F\u09BF \u0985\u099F\u09CB\u09AE\u09C7\u099F\u09BF\u0995\u09AD\u09BE\u09AC\u09C7 \u09AC\u09BE\u09A4\u09BF\u09B2 (Auto-Cancelled) \u09B9\u09AF\u09BC\u09C7 \u09AF\u09BE\u09AC\u09C7\u0964**
+\u0995\u09CB\u09A8\u09CB \u0995\u09BE\u09B0\u09A3\u09C7 \u09A1\u09BE\u0995\u09CD\u09A4\u09BE\u09B0 \u09A6\u09C7\u0996\u09BE\u09A4\u09C7 \u09AE\u09BF\u09B8 \u0995\u09B0\u09B2\u09C7 **\u09EC\u09E6% \u099F\u09BE\u0995\u09BE \u09B0\u09BF\u09AB\u09BE\u09A8\u09CD\u09A1** \u0995\u09CD\u09B2\u09C7\u0987\u09AE \u0995\u09B0\u09A4\u09C7 \u09AA\u09BE\u09B0\u09AC\u09C7\u09A8\u0964`,
           `Your **${finalMode}** appointment is booked! Your **Appointment Booking Receipt** is shown below.
 
-Since this was booked via AI, please complete payment within **2 hours (before ${deadlineLabel})**. If you miss the consultation, you can claim a **60% refund**.`
+\u26A0\uFE0F **Important:** Please complete payment within **2 hours (before ${deadlineLabel})**. **If payment is not completed within 2 hours, your appointment will be automatically cancelled.**
+If you miss the consultation, you can claim a **60% refund**.`
         )
       });
       return;
@@ -5896,7 +6191,8 @@ To book, just say **"Book an appointment"** \u2014 I'll ask your city and concer
       (m) => Boolean(m) && typeof m === "object" && (m.role === "user" || m.role === "assistant") && typeof m.text === "string"
     ).slice(-6) : [];
     try {
-      const result = await runHealthTriage(message, history);
+      const detectedLang = detectMessageLanguage(message);
+      const result = await runHealthTriage(message, history, detectedLang);
       const db = getDb();
       const recommendedDoctors = db.doctors.filter(
         (d) => result.recommendedDoctorIds.includes(d.id) && !d.suspended

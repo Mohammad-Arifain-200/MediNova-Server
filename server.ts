@@ -3,7 +3,7 @@ import express from 'express';
 import fs from 'fs';
 import path from 'path';
 import { emitDataChange, subscribeEvents } from './server/events.ts';
-import { runHealthTriage } from './server/gemini.ts';
+import { detectMessageLanguage, runHealthTriage } from './server/gemini.ts';
 import {
   type AuthedRequest,
   clearSessionCookie,
@@ -114,6 +114,7 @@ export async function createApiApp() {
     hydrateDbFromMongo(remoteSnapshot);
   } else {
     getDb();
+    await flushDbToMongo(true);
   }
 
   // Keep every serverless instance synced with MongoDB Atlas on reads & flush writes before responding
@@ -2382,16 +2383,15 @@ export async function createApiApp() {
     }
 
     const requestedLang = sanitizeString(req.body?.lang, 16).toLowerCase();
-    const isBanglaScript = /[\u0980-\u09FF]/.test(rawMsg);
-    const lower = rawMsg.toLowerCase();
-
-    // Strictly honor explicit toggle selection ('bn' | 'en')
-    const lang: 'bn' | 'en' =
+    const fallbackLang: 'bn' | 'en' =
       requestedLang === 'bn' || requestedLang === 'en'
         ? (requestedLang as 'bn' | 'en')
-        : isBanglaScript
-        ? 'bn'
         : 'en';
+    const lower = rawMsg.toLowerCase();
+
+    // Match user's actual spoken/typed language (Bangla/Banglish -> 'bn', English -> 'en');
+    // only fall back to the toggle for short/ambiguous inputs like "Dhaka" or "5:00 PM".
+    const lang: 'bn' | 'en' = detectMessageLanguage(rawMsg, fallbackLang);
 
     const t = (bn: string, en: string) => (lang === 'bn' ? bn : en);
 
@@ -2797,16 +2797,73 @@ export async function createApiApp() {
     if (wantsOnline && !wantsOffline) draft.mode = 'Online Video';
     else if (wantsOffline && !wantsOnline) draft.mode = 'In-Person';
 
-    // Detect explicit time choice (e.g., "2:15 PM", "5:00 PM", "10 am", "7:30 pm")
-    const timeMatch = rawMsg.match(/\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i);
-    if (timeMatch) {
-      const hr = Number(timeMatch[1]);
-      const min = timeMatch[2] || '00';
-      const meridiem = timeMatch[3].toUpperCase();
-      if (hr >= 1 && hr <= 12) {
-        draft.time = `${hr}:${min} ${meridiem}`;
+    // Normalize Bangla digits (০-৯) to ASCII digits (0-9) for reliable time/date parsing
+    const asciiMsg = rawMsg.replace(/[০-৯]/g, (ch) =>
+      String('০১২৩৪৫৬৭৮৯'.indexOf(ch))
+    );
+    const asciiLower = asciiMsg.toLowerCase();
+
+    // Detect explicit time choice (supports "2:15 PM", "5.30 pm", "5 p.m.", "17:00", "সকাল ১০টা", "বিকাল ৫টা", "রাত ৮টা", "bikal 5")
+    const parseExplicitTime = (): string | undefined => {
+      // 1) 12-hour format with AM/PM (colon or dot separator)
+      const match12 = asciiMsg.match(/\b(\d{1,2})(?:[:.](\d{2}))?\s*(a\.?m\.?|p\.?m\.?)\b/i);
+      if (match12) {
+        const hr = Number(match12[1]);
+        const min = match12[2] || '00';
+        const mer = match12[3].toLowerCase().startsWith('p') ? 'PM' : 'AM';
+        if (hr >= 1 && hr <= 12 && Number(min) <= 59) {
+          return `${hr}:${min} ${mer}`;
+        }
       }
-    }
+      // 2) Bangla / Banglish period + hour (e.g. "সকাল ১০টা", "বিকাল ৫:৩০", "রাত ৮টা", "sokal 10", "bikal 5")
+      const bnPeriodMatch = asciiLower.match(
+        /(সকাল|সকালে|ভোর|দুপুর|দুপুরে|বিকাল|বিকালে|বিকেল|বিকেলে|সন্ধ্যা|সন্ধ্যায়|রাত|রাতে|sokal|sokale|dupur|dupure|bikal|bikale|bikel|shondha|sondha|rat|rate|raat)\s*(\d{1,2})(?:[:.](\d{2}))?/i
+      );
+      if (bnPeriodMatch) {
+        const period = bnPeriodMatch[1];
+        let hr = Number(bnPeriodMatch[2]);
+        const min = bnPeriodMatch[3] || '00';
+        const isMorning = /সকাল|ভোর|sokal/.test(period);
+        if (hr >= 1 && hr <= 12 && Number(min) <= 59) {
+          const mer = isMorning && hr < 12 ? 'AM' : 'PM';
+          return `${hr}:${min} ${mer}`;
+        }
+      }
+      // 3) 24-hour HH:MM (e.g. 17:00, 19:30, 14:00)
+      const match24 = asciiMsg.match(/\b([01]?\d|2[0-3]):([0-5]\d)\b/);
+      if (match24) {
+        const rawHr = Number(match24[1]);
+        const min = match24[2];
+        if (rawHr >= 13) {
+          return `${rawHr - 12}:${min} PM`;
+        }
+        if (rawHr === 12) {
+          return `12:${min} PM`;
+        }
+        if (rawHr === 0) {
+          return `12:${min} AM`;
+        }
+        // Only treat bare AM/PM-less HH:MM as time when user is actively picking a slot
+        if (draft.active) {
+          return `${rawHr}:${min} ${rawHr >= 8 && rawHr <= 11 ? 'AM' : 'PM'}`;
+        }
+      }
+      return undefined;
+    };
+    const parsedTime = parseExplicitTime();
+    if (parsedTime) draft.time = parsedTime;
+
+    // Detect if user wants AI to auto-pick the best/earliest available doctor & slot
+    const wantsQuickBooking =
+      /\b(any doctor|any specialist|any time|anytime|any slot|first available|earliest|asap|book now|book it|confirm now|jekono|ekhon|taratari)\b/i.test(
+        asciiLower
+      ) ||
+      lower.includes('যেকোনো') ||
+      lower.includes('যেকোন') ||
+      lower.includes('যে কোনো') ||
+      lower.includes('তাড়াতাড়ি') ||
+      lower.includes('এখনই বুক') ||
+      lower.includes('প্রথম স্লট');
 
     // Detect date choice
     const parseDateLabel = (): string | undefined => {
@@ -2821,14 +2878,19 @@ export async function createApiApp() {
       if (dayMonthMatch) {
         return `${dayMonthMatch[1].padStart(2, '0')} ${dayMonthMatch[2].slice(0, 3).replace(/^./, (c) => c.toUpperCase())} 2026`;
       }
-      if (lower.includes('day after') || lower.includes('পরশু') || lower.includes('porshu')) {
+      if (lower.includes('day after') || lower.includes('পরশু') || /\bporshu\b/i.test(lower)) {
         return new Date(Date.now() + 2 * 86400000).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
       }
-      if (lower.includes('tomorrow') || lower.includes('আগামীকাল') || lower.includes('কাল') || lower.includes('kal')) {
-        return new Date(Date.now() + 86400000).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
-      }
-      if (lower.includes('today') || lower.includes('আজকে') || lower.includes('ajke')) {
+      if (lower.includes('today') || lower.includes('আজকে') || /\b(ajke|aj)\b/i.test(lower)) {
         return new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+      }
+      if (
+        lower.includes('tomorrow') ||
+        lower.includes('আগামীকাল') ||
+        /(^|\s)কাল(\s|$)/.test(lower) ||
+        /\b(kal|kalke|agamikal)\b/i.test(lower)
+      ) {
+        return new Date(Date.now() + 86400000).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
       }
       return undefined;
     };
@@ -2861,7 +2923,7 @@ export async function createApiApp() {
         res.json({
           lang,
           requiresAuth: true,
-          redirectToLogin: true,
+          redirectToLogin: false,
           reply: t(
             'আপনার ডেইলি ভাইটাল (BP, Heart Rate, Glucose, BMI) দেখতে অনুগ্রহ করে আগে Patient Account এ লগইন করুন।',
             'Please sign in to your Patient Account to view your daily vitals trend.'
@@ -2896,12 +2958,17 @@ export async function createApiApp() {
       return;
     }
 
-    // Check booking intent
+    // Check booking intent (includes common typos, voice phrases, English & Banglish triggers)
     const isBookingTrigger =
       draft.active ||
       [
-        'book', 'appointment', 'schedule', 'slot', 'reserve', 'serial',
-        'বুক', 'অ্যাপয়েন্টমেন্ট', 'সিরিয়াল', 'দেখাতে চাই', 'দেখাবো', 'dekhate', 'dekhabo',
+        'book', 'booking', 'boking', 'bokking', 'booke', 'bok ',
+        'appointment', 'appoinment', 'apointment', 'apoinment', 'apointmnt', 'appoinmnt',
+        'schedule', 'slot', 'reserve', 'serial',
+        'see doctor', 'see a doctor', 'need doctor', 'need a doctor', 'consult a doctor',
+        'daktar dekhate', 'daktar dekhabo', 'doctor lagbe', 'daktar lagbe',
+        'বুক', 'অ্যাপয়েন্টমেন্ট', 'অ্যাপোয়েন্টমেন্ট', 'এপয়েন্টমেন্ট',
+        'সিরিয়াল', 'দেখাতে চাই', 'দেখাবো', 'dekhate', 'dekhabo',
       ].some((kw) => lower.includes(kw));
 
     const deptId = draft.departmentId || matchedDeptRule?.id;
@@ -2912,16 +2979,16 @@ export async function createApiApp() {
         : ['Fever & Cough', 'Chest Pain / BP', 'Headache / Migraine', 'Child Care', 'Skin / Allergy', 'Stomach / Gastric', 'Joint / Back Pain', 'Diabetes / Thyroid'];
 
     if (isBookingTrigger) {
-      // Redirect straight to login page if user is not logged in as a patient
+      // Show clear inline login button in chat instead of abruptly redirecting mid-chat
       if (!patient || patient.role !== 'patient') {
         res.json({
           lang,
           draft: null,
           requiresAuth: true,
-          redirectToLogin: true,
+          redirectToLogin: false,
           reply: t(
-            'অ্যাপয়েন্টমেন্ট বুক করার জন্য আপনাকে আগে লগইন করতে হবে। এখন আপনাকে লগইন পেজে নিয়ে যাওয়া হচ্ছে...',
-            'Please log in to book an appointment. Redirecting you to the login page...'
+            'অ্যাপয়েন্টমেন্ট বুক করার জন্য অনুগ্রহ করে আগে আপনার **Patient Account** এ লগইন করুন। নিচের বাটনে ক্লিক করে লগইন করলেই আমি সাথে সাথে আপনার অ্যাপয়েন্টমেন্ট বুক করে দেব।',
+            'Please sign in to your **Patient Account** first so I can confirm and save your appointment. Tap the button below to log in.'
           ),
           recommendedDoctors: [],
         });
@@ -2997,10 +3064,19 @@ export async function createApiApp() {
           ? cityDoctors.slice(0, 4)
           : db.doctors.filter((d) => !d.suspended && (!deptId || d.departmentId === deptId)).slice(0, 4);
 
-      // Step 2: If no doctor selected yet, list doctors in that city WITH both Online & Offline times!
+      // Step 2: Match selected doctor — or auto-select best match on one-shot / quick booking!
       let selectedDoctor = draft.doctorId
         ? db.doctors.find((d) => d.id === draft.doctorId && !d.suspended)
         : undefined;
+      if (
+        !selectedDoctor &&
+        availableDocs.length > 0 &&
+        (wantsQuickBooking || Boolean(draft.mode && (draft.time || draft.date)))
+      ) {
+        selectedDoctor = availableDocs[0];
+        draft.doctorId = selectedDoctor.id;
+        if (!draft.departmentId) draft.departmentId = selectedDoctor.departmentId;
+      }
       if (!selectedDoctor) {
         const listLines = availableDocs.map((d, i) => {
           const sched = formatDoctorSchedule(d);
@@ -3027,7 +3103,10 @@ export async function createApiApp() {
 
       const sched = formatDoctorSchedule(selectedDoctor);
 
-      // Step 3: Ask Online Video vs In-Person (Offline) if mode not selected yet!
+      // Step 3: Ask Online Video vs In-Person (Offline) — or default to Online Video on quick booking
+      if (!draft.mode && wantsQuickBooking) {
+        draft.mode = selectedDoctor.modes.includes('Online Video') ? 'Online Video' : 'In-Person';
+      }
       if (!draft.mode) {
         res.json({
           lang,
@@ -3066,6 +3145,11 @@ export async function createApiApp() {
           ? modeSlots.map((s) => ({ date: s.date, time: s.time, label: `${s.date} · ${s.time}` }))
           : fallbackTimes.map((s) => ({ date: s.date, time: s.time, label: `${s.date} · ${s.time}` }));
 
+      // Step 4: Auto-pick earliest slot when user requests quick/anytime booking
+      if (!draft.time && wantsQuickBooking && slotOptions.length > 0) {
+        draft.date = draft.date || slotOptions[0].date;
+        draft.time = slotOptions[0].time;
+      }
       if (!draft.time) {
         const modeLabel =
           draft.mode === 'Online Video'
@@ -3126,6 +3210,18 @@ export async function createApiApp() {
       };
 
       db.appointments.unshift(newApt);
+      // Reserve matching slot on doctor profile so others cannot double-book the same slot
+      if (Array.isArray(selectedDoctor.slots)) {
+        const matchedSlot = selectedDoctor.slots.find(
+          (s) =>
+            s.available &&
+            s.time.toLowerCase() === newApt.time.toLowerCase() &&
+            (s.date.toLowerCase() === finalDate.toLowerCase() || s.mode === finalMode)
+        );
+        if (matchedSlot) {
+          matchedSlot.available = false;
+        }
+      }
       const deadlineLabel = new Date(deadlineIso).toLocaleTimeString('en-GB', {
         hour: '2-digit',
         minute: '2-digit',
@@ -3139,8 +3235,8 @@ export async function createApiApp() {
         bookedAppointment: newApt,
         recommendedDoctors: [selectedDoctor],
         reply: t(
-          `আপনার **${finalMode}** অ্যাপয়েন্টমেন্ট সফলভাবে বুক হয়েছে! নিচে আপনার **Appointment Booking Receipt** দেওয়া হলো।\n\nঅনুগ্রহ করে **২ ঘণ্টার মধ্যে (${deadlineLabel} এর আগে)** পেমেন্ট সম্পন্ন করুন। কোনো কারণে ডাক্তার দেখাতে মিস করলে **৬০% টাকা রিফান্ড** ক্লেইম করতে পারবেন।`,
-          `Your **${finalMode}** appointment is booked! Your **Appointment Booking Receipt** is shown below.\n\nSince this was booked via AI, please complete payment within **2 hours (before ${deadlineLabel})**. If you miss the consultation, you can claim a **60% refund**.`
+          `আপনার **${finalMode}** অ্যাপয়েন্টমেন্ট সফলভাবে বুক হয়েছে! নিচে আপনার **Appointment Booking Receipt** দেওয়া হলো।\n\n⚠️ **গুরুত্বপূর্ণ:** অনুগ্রহ করে **২ ঘণ্টার মধ্যে (${deadlineLabel} এর আগে)** পেমেন্ট সম্পন্ন করুন। **২ ঘণ্টার মধ্যে পেমেন্ট না করলে আপনার অ্যাপয়েন্টমেন্টটি অটোমেটিকভাবে বাতিল (Auto-Cancelled) হয়ে যাবে।**\nকোনো কারণে ডাক্তার দেখাতে মিস করলে **৬০% টাকা রিফান্ড** ক্লেইম করতে পারবেন।`,
+          `Your **${finalMode}** appointment is booked! Your **Appointment Booking Receipt** is shown below.\n\n⚠️ **Important:** Please complete payment within **2 hours (before ${deadlineLabel})**. **If payment is not completed within 2 hours, your appointment will be automatically cancelled.**\nIf you miss the consultation, you can claim a **60% refund**.`
         ),
       });
       return;
@@ -3235,7 +3331,8 @@ export async function createApiApp() {
       : [];
 
     try {
-      const result = await runHealthTriage(message, history);
+      const detectedLang = detectMessageLanguage(message);
+      const result = await runHealthTriage(message, history, detectedLang);
       const db = getDb();
       const recommendedDoctors = db.doctors.filter(
         (d) => result.recommendedDoctorIds.includes(d.id) && !d.suspended

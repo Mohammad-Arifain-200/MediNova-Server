@@ -36,15 +36,23 @@ export interface AiTriageResponse {
   recommendedDoctorIds: string[];
 }
 
+const BANGLISH_HINT_REGEX =
+  /\b(ami|amar|amake|amader|tumi|tomar|apni|apnar|koro|korun|korte|korbo|korchi|kortesi|chai|chacchi|lagbe|dorkar|daktar|dekhabo|dekhate|dekhben|ache|ase|nai|nei|hobe|hoy|hoise|hoyeche|kore|dao|din|den|kemon|kothay|kobe|kokhon|keno|ki|kisu|kichu|bhalo|valo|kharap|khub|onek|ektu|ekta|ekti|akta|shomossa|somossa|betha|byatha|jor|jwar|kashi|sordi|thanda|matha|gola|pet|buk|buke|hatu|komor|chulkani|chokh|daat|dat|aaj|aj|ajke|kal|kalke|agamikal|porshu|sokal|dupur|bikal|bikel|shondha|sondha|rat|rate|raat|ekhon|jekono|taratari|taka|koto|parbo|parchi|parina|bolo|bolen|bolun|khabar|khao|khete|osudh|oshudh|presar|suger|diabetis|gastrik|serial|boking|bok|batil)\b/i;
+
+const ENGLISH_HINT_REGEX =
+  /\b(the|is|are|was|were|have|has|had|can|could|would|should|will|want|need|please|hello|hi|hey|good|morning|evening|night|today|tomorrow|book|booking|appointment|doctor|specialist|fever|cough|cold|pain|chest|headache|migraine|stomach|skin|rash|itch|allergy|child|baby|kidney|liver|heart|pressure|blood|sugar|diabetes|thyroid|tooth|dental|eye|vision|ear|throat|bone|joint|knee|back|sleep|anxiety|stress|depression|mental|pregnant|pregnancy|period|medicine|prescription|symptom|symptoms|check|help|what|which|when|where|how|why|feeling|feel|suffering|days|week|hours)\b/i;
+
+export function detectMessageLanguage(text: string, fallback?: 'bn' | 'en'): 'bn' | 'en' {
+  if (/[\u0980-\u09FF]/.test(text)) return 'bn';
+  if (BANGLISH_HINT_REGEX.test(text)) return 'bn';
+  if (ENGLISH_HINT_REGEX.test(text)) return 'en';
+  return fallback === 'bn' || fallback === 'en' ? fallback : 'en';
+}
+
 function buildLanguageRule(text: string, preferredLang?: 'bn' | 'en'): string {
-  const hasBanglaScript = /[\u0980-\u09FF]/.test(text);
-  const lang: 'bn' | 'en' = preferredLang === 'bn' || preferredLang === 'en'
-    ? preferredLang
-    : hasBanglaScript
-    ? 'bn'
-    : 'en';
+  const lang = detectMessageLanguage(text, preferredLang);
   if (lang === 'bn') {
-    return 'Respond strictly in clear, warm, natural Bangla (বাংলা) for EVERY text field (summary, departmentName, possibleCauses, selfCareTips, redFlags, recommendedQuestions, safetyDisclaimer), and set language="bn".';
+    return 'Respond strictly in clear, warm, natural Bangla (বাংলা) script for EVERY text field (summary, departmentName, possibleCauses, selfCareTips, redFlags, recommendedQuestions, safetyDisclaimer), even if the patient typed in Romanized Banglish, and set language="bn".';
   }
   return 'Respond strictly in clear, warm, accurate English for EVERY text field, and set language="en".';
 }
@@ -145,7 +153,7 @@ Clinical accuracy & communication guidelines:
     },
   });
 
-  const rawText = (interaction as { output_text?: string; text?: string }).output_text?.trim() ?? (interaction as { text?: string }).text?.trim();
+  const rawText = interaction.output_text?.trim();
   if (!rawText) {
     throw new Error('EMPTY_AI_RESPONSE');
   }

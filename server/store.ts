@@ -393,10 +393,10 @@ export function saveDb(): void {
   }
 }
 
-export async function flushDbToMongo(): Promise<void> {
-  if (!dbDirtyForMongo || !memoryState || !isMongoConnected()) return;
+export async function flushDbToMongo(force = false): Promise<void> {
+  if ((!dbDirtyForMongo && !force) || !memoryState || !isMongoConnected()) return;
   dbDirtyForMongo = false;
-  const ok = await persistSnapshotToMongoAsync(memoryState);
+  const ok = await persistSnapshotToMongoAsync(memoryState, { forceCollections: force });
   if (!ok) {
     dbDirtyForMongo = true;
   }
@@ -428,6 +428,18 @@ export function sweepExpiredAppointments(): number {
         apt.status = 'Cancelled';
         apt.autoCancelledReason = 'Automatically cancelled after 2 hours without payment (AI booking hold).';
         cancelledCount += 1;
+
+        const doc = db.doctors.find((d) => d.id === apt.doctorId);
+        if (doc && Array.isArray(doc.slots)) {
+          const matchedSlot = doc.slots.find(
+            (s) =>
+              s.time.toLowerCase() === apt.time.toLowerCase() &&
+              (s.date.toLowerCase() === apt.date.toLowerCase() || s.mode === apt.mode)
+          );
+          if (matchedSlot) {
+            matchedSlot.available = true;
+          }
+        }
 
         for (const p of db.payments) {
           if (p.appointmentId === apt.id && p.status === 'Pending') {
