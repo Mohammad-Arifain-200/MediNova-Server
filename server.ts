@@ -19,11 +19,16 @@ import {
   validatePasswordStrength,
   verifyPassword,
 } from './server/security.ts';
-import { connectMongoIfConfigured, getDatabaseStatus } from './server/mongo.ts';
+import {
+  connectMongoIfConfigured,
+  getDatabaseStatus,
+  syncMongoSnapshotIfStale,
+} from './server/mongo.ts';
 import {
   aggregateAdminAnalytics,
   aggregateOperatorAnalytics,
   createId,
+  flushDbToMongo,
   getDb,
   hasSlotCollision,
   hydrateDbFromMongo,
@@ -110,6 +115,33 @@ export async function createApiApp() {
   } else {
     getDb();
   }
+
+  // Keep every serverless instance synced with MongoDB Atlas on reads & flush writes before responding
+  app.use('/api', async (req, res, next) => {
+    if (req.path === '/health' || req.path === '/events') {
+      next();
+      return;
+    }
+    const freshSnapshot = await syncMongoSnapshotIfStale();
+    if (freshSnapshot) {
+      hydrateDbFromMongo(freshSnapshot);
+    }
+    const method = req.method.toUpperCase();
+    if (method === 'POST' || method === 'PATCH' || method === 'PUT' || method === 'DELETE') {
+      const originalJson = res.json.bind(res);
+      res.json = ((body: unknown) => {
+        flushDbToMongo()
+          .catch((err) => {
+            console.error('Failed to flush DB to MongoDB:', err instanceof Error ? err.message : err);
+          })
+          .finally(() => {
+            originalJson(body);
+          });
+        return res;
+      }) as typeof res.json;
+    }
+    next();
+  });
 
   // Root status route for split serverless deployments (Vercel)
   if (isVercel) {
@@ -770,7 +802,9 @@ export async function createApiApp() {
       res.status(404).json({ error: 'User not found.' });
       return;
     }
-    const doctorId = String(Array.isArray(req.params.doctorId) ? req.params.doctorId[0] : req.params.doctorId);
+    const doctorId = String(
+      Array.isArray(req.params.doctorId) ? req.params.doctorId[0] : req.params.doctorId
+    );
     if (!db.doctors.some((d) => d.id === doctorId)) {
       res.status(404).json({ error: 'Specialist not found.' });
       return;
@@ -915,8 +949,10 @@ export async function createApiApp() {
     if (user.role === 'patient') {
       list = list.filter((a) => !a.patientId || a.patientId === user.sub);
     } else if (user.role === 'doctor') {
-      const targetDocId = user.doctorId || db.doctors[0]?.id;
-      list = list.filter((a) => a.doctorId === targetDocId);
+      const linkedDoctor = user.doctorId
+        ? db.doctors.find((d) => d.id === user.doctorId)
+        : undefined;
+      list = linkedDoctor ? list.filter((a) => a.doctorId === linkedDoctor.id) : [];
     }
     res.json({ items: list });
   });
@@ -1020,6 +1056,11 @@ export async function createApiApp() {
       }
       if (nextStatus !== 'Cancelled' && nextStatus !== 'Missed') {
         res.status(403).json({ error: 'Patients can only cancel or request a missed-visit refund.' });
+        return;
+      }
+    } else if (req.user!.role === 'doctor') {
+      if (!req.user!.doctorId || apt.doctorId !== req.user!.doctorId) {
+        res.status(403).json({ error: 'You can only update appointments assigned to you.' });
         return;
       }
     }
@@ -1130,8 +1171,14 @@ export async function createApiApp() {
 
   app.post('/api/prescriptions', requireRole('doctor'), (req: AuthedRequest, res) => {
     const db = getDb();
-    const patientId = sanitizeString(req.body?.patientId, 100) || undefined;
-    const patientName = sanitizeString(req.body?.patientName, 100) || 'Patient';
+    const appointmentId = sanitizeString(req.body?.appointmentId, 100) || undefined;
+    const matchedApt = appointmentId
+      ? db.appointments.find((a) => a.id === appointmentId)
+      : undefined;
+    const patientId =
+      sanitizeString(req.body?.patientId, 100) || matchedApt?.patientId || undefined;
+    const patientName =
+      sanitizeString(req.body?.patientName, 100) || matchedApt?.patientName || 'Patient';
     const diagnosis = sanitizeString(req.body?.diagnosis, 200) || 'Consultation Note';
     const advice = sanitizeString(req.body?.advice, 1000);
     const doctor = db.doctors.find((d) => d.id === req.user!.doctorId) || db.doctors[0];
@@ -1184,7 +1231,11 @@ export async function createApiApp() {
     const list =
       req.user!.role === 'admin'
         ? db.payments
-        : db.payments.filter((p) => p.patientId === req.user!.sub || p.patientId === 'pt-demo-guest');
+        : req.user!.role === 'doctor'
+        ? req.user!.doctorId
+          ? db.payments.filter((p) => p.doctorId === req.user!.doctorId)
+          : []
+        : db.payments.filter((p) => p.patientId === req.user!.sub);
     res.json({ items: list });
   });
 
@@ -1948,11 +1999,24 @@ export async function createApiApp() {
     appItem.status = status;
 
     if (status === 'Approved') {
-      const exists = db.doctors.some((d) => d.bmdcReg === appItem.bmdcReg);
-      if (!exists) {
+      const linkedUser = db.users.find(
+        (u) =>
+          u.role === 'doctor' &&
+          Boolean(appItem.bmdcReg) &&
+          u.bmdcReg?.toLowerCase() === appItem.bmdcReg.toLowerCase()
+      );
+      const existingDoc = db.doctors.find((d) => d.bmdcReg === appItem.bmdcReg);
+      if (existingDoc) {
+        existingDoc.verified = true;
+        existingDoc.suspended = false;
+        if (linkedUser && linkedUser.doctorId !== existingDoc.id) {
+          linkedUser.doctorId = existingDoc.id;
+        }
+      } else {
         const deptId = appItem.specialty.toLowerCase().replace(/\s+/g, '-');
+        const newDocId = linkedUser?.doctorId || createId('dr');
         db.doctors.push({
-          id: createId('dr'),
+          id: newDocId,
           name: appItem.name,
           credentials: 'MBBS, Verified Specialist',
           roleSubtitle: `${appItem.specialty} Specialist`,
@@ -1965,7 +2029,7 @@ export async function createApiApp() {
           reviewCount: 1,
           fee: appItem.fee,
           followUpFee: Math.round(appItem.fee * 0.65),
-          avatar: '/images/doctor_tanvir_ahmed_1797662432290.jpg',
+          avatar: linkedUser?.avatar || '/images/doctor_tanvir_ahmed_1797662432290.jpg',
           languages: ['Bangla', 'English'],
           modes: ['Online Video', 'In-Person'],
           nextAvailable: 'Tomorrow, 5:00 PM',
@@ -1984,6 +2048,9 @@ export async function createApiApp() {
             },
           ],
         });
+        if (linkedUser) {
+          linkedUser.doctorId = newDocId;
+        }
       }
     }
 
@@ -3133,7 +3200,6 @@ async function bootstrap() {
   });
 }
 
-
 let cachedApiAppPromise: Promise<express.Express> | null = null;
 const defaultExpressApp = express();
 
@@ -3163,6 +3229,7 @@ defaultExpressApp.use(async (req, res, next) => {
 });
 
 export default defaultExpressApp;
+
 if (!isVercel) {
   bootstrap().catch((err) => {
     console.error('Failed to start server:', err);

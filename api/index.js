@@ -2475,6 +2475,7 @@ var StateSchema = new mongoose.Schema(
 var StateModel = mongoose.models.CareSyncState || mongoose.model("CareSyncState", StateSchema);
 var connected = false;
 var lastError = "";
+var lastSyncedUpdatedAtMs = 0;
 function isMongoConnected() {
   return connected && mongoose.connection.readyState === 1;
 }
@@ -2553,6 +2554,9 @@ async function connectMongoIfConfigured() {
     lastError = "";
     console.log("Connected to MongoDB Atlas successfully.");
     const doc = await StateModel.findOne({ key: "primary" }).lean();
+    if (doc?.updatedAt) {
+      lastSyncedUpdatedAtMs = new Date(doc.updatedAt).getTime();
+    }
     return doc?.payload ?? null;
   } catch (err) {
     connected = false;
@@ -2561,15 +2565,39 @@ async function connectMongoIfConfigured() {
     return null;
   }
 }
-function persistSnapshotToMongo(snapshot) {
-  if (!isMongoConnected()) return;
-  StateModel.findOneAndUpdate(
-    { key: "primary" },
-    { payload: snapshot, updatedAt: /* @__PURE__ */ new Date() },
-    { upsert: true }
-  ).catch((err) => {
-    console.error("MongoDB snapshot sync error:", err instanceof Error ? err.message : err);
-  });
+async function syncMongoSnapshotIfStale() {
+  if (!isMongoConnected()) return null;
+  try {
+    const meta = await StateModel.findOne({ key: "primary" }, { updatedAt: 1 }).lean();
+    if (!meta?.updatedAt) return null;
+    const remoteMs = new Date(meta.updatedAt).getTime();
+    if (remoteMs <= lastSyncedUpdatedAtMs) return null;
+    const doc = await StateModel.findOne({ key: "primary" }).lean();
+    if (doc?.updatedAt) {
+      lastSyncedUpdatedAtMs = new Date(doc.updatedAt).getTime();
+    }
+    return doc?.payload ?? null;
+  } catch (err) {
+    console.warn("MongoDB staleness check skipped:", err instanceof Error ? err.message : err);
+    return null;
+  }
+}
+async function persistSnapshotToMongoAsync(snapshot) {
+  if (!isMongoConnected()) return false;
+  try {
+    const now = /* @__PURE__ */ new Date();
+    const updated = await StateModel.findOneAndUpdate(
+      { key: "primary" },
+      { payload: snapshot, updatedAt: now },
+      { upsert: true, new: true }
+    ).lean();
+    lastSyncedUpdatedAtMs = updated?.updatedAt ? new Date(updated.updatedAt).getTime() : now.getTime();
+    return true;
+  } catch (err) {
+    lastError = err instanceof Error ? err.message : "MongoDB snapshot sync failed.";
+    console.error("MongoDB snapshot sync error:", lastError);
+    return false;
+  }
 }
 
 // server/store.ts
@@ -2763,13 +2791,24 @@ function hydrateDbFromMongo(remote) {
   }
   memoryState = loaded;
 }
+var dbDirtyForMongo = false;
 function saveDb() {
   if (!memoryState) return;
   ensureDir();
   const tmpFile = `${DB_FILE}.tmp`;
   fs.writeFileSync(tmpFile, JSON.stringify(memoryState, null, 2), "utf8");
   fs.renameSync(tmpFile, DB_FILE);
-  persistSnapshotToMongo(memoryState);
+  if (isMongoConnected()) {
+    dbDirtyForMongo = true;
+  }
+}
+async function flushDbToMongo() {
+  if (!dbDirtyForMongo || !memoryState || !isMongoConnected()) return;
+  dbDirtyForMongo = false;
+  const ok = await persistSnapshotToMongoAsync(memoryState);
+  if (!ok) {
+    dbDirtyForMongo = true;
+  }
 }
 function createId(prefix) {
   return `${prefix}-${crypto.randomBytes(5).toString("hex")}`;
@@ -3281,6 +3320,29 @@ async function createApiApp() {
   } else {
     getDb();
   }
+  app.use("/api", async (req, res, next) => {
+    if (req.path === "/health" || req.path === "/events") {
+      next();
+      return;
+    }
+    const freshSnapshot = await syncMongoSnapshotIfStale();
+    if (freshSnapshot) {
+      hydrateDbFromMongo(freshSnapshot);
+    }
+    const method = req.method.toUpperCase();
+    if (method === "POST" || method === "PATCH" || method === "PUT" || method === "DELETE") {
+      const originalJson = res.json.bind(res);
+      res.json = ((body) => {
+        flushDbToMongo().catch((err) => {
+          console.error("Failed to flush DB to MongoDB:", err instanceof Error ? err.message : err);
+        }).finally(() => {
+          originalJson(body);
+        });
+        return res;
+      });
+    }
+    next();
+  });
   if (isVercel) {
     app.get("/", (_req, res) => {
       res.json({
@@ -3855,7 +3917,9 @@ data: ${JSON.stringify({ ok: true })}
       res.status(404).json({ error: "User not found." });
       return;
     }
-    const doctorId = String(Array.isArray(req.params.doctorId) ? req.params.doctorId[0] : req.params.doctorId);
+    const doctorId = String(
+      Array.isArray(req.params.doctorId) ? req.params.doctorId[0] : req.params.doctorId
+    );
     if (!db.doctors.some((d) => d.id === doctorId)) {
       res.status(404).json({ error: "Specialist not found." });
       return;
@@ -3966,8 +4030,8 @@ data: ${JSON.stringify({ ok: true })}
     if (user.role === "patient") {
       list = list.filter((a) => !a.patientId || a.patientId === user.sub);
     } else if (user.role === "doctor") {
-      const targetDocId = user.doctorId || db.doctors[0]?.id;
-      list = list.filter((a) => a.doctorId === targetDocId);
+      const linkedDoctor = user.doctorId ? db.doctors.find((d) => d.id === user.doctorId) : void 0;
+      list = linkedDoctor ? list.filter((a) => a.doctorId === linkedDoctor.id) : [];
     }
     res.json({ items: list });
   });
@@ -4056,6 +4120,11 @@ data: ${JSON.stringify({ ok: true })}
       }
       if (nextStatus !== "Cancelled" && nextStatus !== "Missed") {
         res.status(403).json({ error: "Patients can only cancel or request a missed-visit refund." });
+        return;
+      }
+    } else if (req.user.role === "doctor") {
+      if (!req.user.doctorId || apt.doctorId !== req.user.doctorId) {
+        res.status(403).json({ error: "You can only update appointments assigned to you." });
         return;
       }
     }
@@ -4148,8 +4217,10 @@ data: ${JSON.stringify({ ok: true })}
   });
   app.post("/api/prescriptions", requireRole("doctor"), (req, res) => {
     const db = getDb();
-    const patientId = sanitizeString(req.body?.patientId, 100) || void 0;
-    const patientName = sanitizeString(req.body?.patientName, 100) || "Patient";
+    const appointmentId = sanitizeString(req.body?.appointmentId, 100) || void 0;
+    const matchedApt = appointmentId ? db.appointments.find((a) => a.id === appointmentId) : void 0;
+    const patientId = sanitizeString(req.body?.patientId, 100) || matchedApt?.patientId || void 0;
+    const patientName = sanitizeString(req.body?.patientName, 100) || matchedApt?.patientName || "Patient";
     const diagnosis = sanitizeString(req.body?.diagnosis, 200) || "Consultation Note";
     const advice = sanitizeString(req.body?.advice, 1e3);
     const doctor = db.doctors.find((d) => d.id === req.user.doctorId) || db.doctors[0];
@@ -4190,7 +4261,7 @@ data: ${JSON.stringify({ ok: true })}
   });
   app.get("/api/payments", requireAuth, (req, res) => {
     const db = getDb();
-    const list = req.user.role === "admin" ? db.payments : db.payments.filter((p) => p.patientId === req.user.sub || p.patientId === "pt-demo-guest");
+    const list = req.user.role === "admin" ? db.payments : req.user.role === "doctor" ? req.user.doctorId ? db.payments.filter((p) => p.doctorId === req.user.doctorId) : [] : db.payments.filter((p) => p.patientId === req.user.sub);
     res.json({ items: list });
   });
   app.post("/api/payments/init", requireRole("patient"), (req, res) => {
@@ -4730,11 +4801,21 @@ Open MediNova to confirm your appointment slot.`;
     }
     appItem.status = status;
     if (status === "Approved") {
-      const exists = db.doctors.some((d) => d.bmdcReg === appItem.bmdcReg);
-      if (!exists) {
+      const linkedUser = db.users.find(
+        (u) => u.role === "doctor" && Boolean(appItem.bmdcReg) && u.bmdcReg?.toLowerCase() === appItem.bmdcReg.toLowerCase()
+      );
+      const existingDoc = db.doctors.find((d) => d.bmdcReg === appItem.bmdcReg);
+      if (existingDoc) {
+        existingDoc.verified = true;
+        existingDoc.suspended = false;
+        if (linkedUser && linkedUser.doctorId !== existingDoc.id) {
+          linkedUser.doctorId = existingDoc.id;
+        }
+      } else {
         const deptId = appItem.specialty.toLowerCase().replace(/\s+/g, "-");
+        const newDocId = linkedUser?.doctorId || createId("dr");
         db.doctors.push({
-          id: createId("dr"),
+          id: newDocId,
           name: appItem.name,
           credentials: "MBBS, Verified Specialist",
           roleSubtitle: `${appItem.specialty} Specialist`,
@@ -4747,7 +4828,7 @@ Open MediNova to confirm your appointment slot.`;
           reviewCount: 1,
           fee: appItem.fee,
           followUpFee: Math.round(appItem.fee * 0.65),
-          avatar: "/images/doctor_tanvir_ahmed_1797662432290.jpg",
+          avatar: linkedUser?.avatar || "/images/doctor_tanvir_ahmed_1797662432290.jpg",
           languages: ["Bangla", "English"],
           modes: ["Online Video", "In-Person"],
           nextAvailable: "Tomorrow, 5:00 PM",
@@ -4766,6 +4847,9 @@ Open MediNova to confirm your appointment slot.`;
             }
           ]
         });
+        if (linkedUser) {
+          linkedUser.doctorId = newDocId;
+        }
       }
     }
     saveDb();

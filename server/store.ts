@@ -20,7 +20,10 @@ import type {
   Prescription,
   TimeSlot,
 } from '../src/types/telehealth.ts';
-import { persistSnapshotToMongo } from './mongo.ts';
+import {
+  isMongoConnected,
+  persistSnapshotToMongoAsync,
+} from './mongo.ts';
 import type { ServerUserRole } from './security.ts';
 
 export interface StoredUser {
@@ -377,13 +380,26 @@ export function hydrateDbFromMongo(remote: unknown): void {
   memoryState = loaded;
 }
 
+let dbDirtyForMongo = false;
+
 export function saveDb(): void {
   if (!memoryState) return;
   ensureDir();
   const tmpFile = `${DB_FILE}.tmp`;
   fs.writeFileSync(tmpFile, JSON.stringify(memoryState, null, 2), 'utf8');
   fs.renameSync(tmpFile, DB_FILE);
-  persistSnapshotToMongo(memoryState);
+  if (isMongoConnected()) {
+    dbDirtyForMongo = true;
+  }
+}
+
+export async function flushDbToMongo(): Promise<void> {
+  if (!dbDirtyForMongo || !memoryState || !isMongoConnected()) return;
+  dbDirtyForMongo = false;
+  const ok = await persistSnapshotToMongoAsync(memoryState);
+  if (!ok) {
+    dbDirtyForMongo = true;
+  }
 }
 
 export function createId(prefix: string): string {

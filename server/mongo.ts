@@ -18,6 +18,7 @@ const StateModel =
 
 let connected = false;
 let lastError = '';
+let lastSyncedUpdatedAtMs = 0;
 
 export function isMongoConnected(): boolean {
   return connected && mongoose.connection.readyState === 1;
@@ -126,6 +127,9 @@ export async function connectMongoIfConfigured(): Promise<unknown | null> {
     lastError = '';
     console.log('Connected to MongoDB Atlas successfully.');
     const doc = await StateModel.findOne({ key: 'primary' }).lean();
+    if (doc?.updatedAt) {
+      lastSyncedUpdatedAtMs = new Date(doc.updatedAt).getTime();
+    }
     return doc?.payload ?? null;
   } catch (err) {
     connected = false;
@@ -135,13 +139,44 @@ export async function connectMongoIfConfigured(): Promise<unknown | null> {
   }
 }
 
+export async function syncMongoSnapshotIfStale(): Promise<unknown | null> {
+  if (!isMongoConnected()) return null;
+  try {
+    const meta = await StateModel.findOne({ key: 'primary' }, { updatedAt: 1 }).lean();
+    if (!meta?.updatedAt) return null;
+    const remoteMs = new Date(meta.updatedAt).getTime();
+    if (remoteMs <= lastSyncedUpdatedAtMs) return null;
+    const doc = await StateModel.findOne({ key: 'primary' }).lean();
+    if (doc?.updatedAt) {
+      lastSyncedUpdatedAtMs = new Date(doc.updatedAt).getTime();
+    }
+    return doc?.payload ?? null;
+  } catch (err) {
+    console.warn('MongoDB staleness check skipped:', err instanceof Error ? err.message : err);
+    return null;
+  }
+}
+
+export async function persistSnapshotToMongoAsync(snapshot: unknown): Promise<boolean> {
+  if (!isMongoConnected()) return false;
+  try {
+    const now = new Date();
+    const updated = await StateModel.findOneAndUpdate(
+      { key: 'primary' },
+      { payload: snapshot, updatedAt: now },
+      { upsert: true, new: true }
+    ).lean();
+    lastSyncedUpdatedAtMs = updated?.updatedAt
+      ? new Date(updated.updatedAt).getTime()
+      : now.getTime();
+    return true;
+  } catch (err) {
+    lastError = err instanceof Error ? err.message : 'MongoDB snapshot sync failed.';
+    console.error('MongoDB snapshot sync error:', lastError);
+    return false;
+  }
+}
+
 export function persistSnapshotToMongo(snapshot: unknown): void {
-  if (!isMongoConnected()) return;
-  StateModel.findOneAndUpdate(
-    { key: 'primary' },
-    { payload: snapshot, updatedAt: new Date() },
-    { upsert: true }
-  ).catch((err) => {
-    console.error('MongoDB snapshot sync error:', err instanceof Error ? err.message : err);
-  });
+  void persistSnapshotToMongoAsync(snapshot);
 }
