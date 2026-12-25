@@ -3133,6 +3133,36 @@ async function bootstrap() {
   });
 }
 
+
+let cachedApiAppPromise: Promise<express.Express> | null = null;
+const defaultExpressApp = express();
+
+defaultExpressApp.use(async (req, res, next) => {
+  try {
+    if (!cachedApiAppPromise) {
+      cachedApiAppPromise = createApiApp().catch((err) => {
+        cachedApiAppPromise = null;
+        throw err;
+      });
+    }
+    const apiApp = await cachedApiAppPromise;
+    return apiApp(req, res, next);
+  } catch (err) {
+    console.error('MediNova API initialization failed:', err);
+    const origin = req.headers.origin;
+    if (origin && isOriginAllowed(origin, getAllowedOrigins())) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Access-Control-Allow-Credentials', 'true');
+      res.setHeader('Vary', 'Origin');
+    }
+    res.status(500).json({
+      error: 'Server initialization failed.',
+      detail: err instanceof Error ? err.message : 'Unknown error',
+    });
+  }
+});
+
+export default defaultExpressApp;
 if (!isVercel) {
   bootstrap().catch((err) => {
     console.error('Failed to start server:', err);
