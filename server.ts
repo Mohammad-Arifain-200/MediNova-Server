@@ -770,7 +770,7 @@ export async function createApiApp() {
       res.status(404).json({ error: 'User not found.' });
       return;
     }
-    const doctorId = req.params.doctorId;
+    const doctorId = String(Array.isArray(req.params.doctorId) ? req.params.doctorId[0] : req.params.doctorId);
     if (!db.doctors.some((d) => d.id === doctorId)) {
       res.status(404).json({ error: 'Specialist not found.' });
       return;
@@ -3103,7 +3103,7 @@ async function bootstrap() {
   // Frontend Serving (Vite in dev, static dist + SPA fallback in prod)
   // ---------------------------------------------------------------------------
   if (!isProd) {
-    const { createServer: createViteServer } = await import('vite');
+    const { createServer: createViteServer } = await import(String('vite'));
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
