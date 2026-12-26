@@ -1,64 +1,62 @@
-# CareSync / MediNova — Telehealth & Specialist Care Booking Platform
+# MediNova — Telehealth & Specialist Booking (Server API)
 
-**Live Site Link:** https://caresync-health.vercel.app  
-**GitHub Repository (Client):** Public GitHub Link  
-**GitHub Repository (Server-side):** Public GitHub Link  
-**Assignment ID:** `Assignment-10_CAT_0001`
+Backend REST API and real-time sync engine for **MediNova**, built with Node.js, Express, TypeScript, and MongoDB Atlas, deployed serverlessly on Vercel.
 
-## Overview
-A full-stack, role-based telehealth and specialist booking platform connecting patients across Bangladesh (**Dhaka, Chattogram, Sylhet, Rajshahi, Khulna**) with BMDC-verified doctors across **12 clinical departments** and **18 verified specialists**. Features real-time cross-portal synchronization, compound search & pagination, slot collision / double-booking prevention, **Stripe** checkout (with sandbox fallback) and downloadable receipts, and a server-side Gemini AI Health Assistant supporting **English, বাংলা, and Banglish**.
+## Live Endpoints
+- **Production API:** https://medi-nova-server-mgo2.vercel.app
+- **Health & Collection Status:** https://medi-nova-server-mgo2.vercel.app/api/health
+- **Frontend Repository:** https://github.com/Mohammad-Arifain-200/MediNova-Client-
 
-## Key Features
-- **Strictly Isolated Role-Based Portals**
-  - **Patient Portal** (`/login` → `/patient`): Search specialists, inspect guaranteed Online Video / In-Person slots, pay via **Stripe**, download consultation invoices, view digital prescriptions & lab reports, save favorite specialists, cancel pending bookings, upload profile avatar via ImgBB proxy, and edit profile details.
-  - **Doctor Portal** (`/doctor/login` → `/doctor`): Manage schedule slots (create/edit/delete with server-side overlap prevention), run consultation queue workflow (`Upcoming → In Consultation → Completed`), issue digital prescriptions, download consultation summaries, and inspect revenue analytics (`$match → $group → $project`).
-  - **Admin Portal** (`/admin/login` → `/admin`): Review doctor credential applications & inspect licenses, publish new verified specialists & clinical departments, suspend/verify doctors, manage user roles, audit **Stripe** transactions, and resolve support tickets.
-- **Real-Time Cross-Portal Sync**: Server-Sent Events (`GET /api/events`) keep Patient, Doctor, and Admin views updated immediately.
-- **AI Health Assistant** (`/assistant`): Server-side Gemini integration (`@google/genai`) responding in **English, বাংলা, or Banglish**, recommending departments, urgency levels, likely causes, safe care steps, red flags, and verified specialists.
-- **Compound Doctor Search API**: Keyword, department, city, consultation mode, min/max fee (`minFee`/`maxFee`), sort (`rating`, `fee-low`, `experience`), and server-side pagination (`page`, `limit`).
-- **Clean Auth UI**: Split Sign In & Create Account screens with live **Password Requirements** checklist (min. 6 characters, uppercase, lowercase, match confirmation), password visibility toggle, and Google Sign-In (`GOOGLE_CLIENT_ID`).
-- **Dark / Light Theme & Zero Browser Alerts**: Persistent theme toggle and in-app toast notifications everywhere.
+## Core Capabilities
+- **Strict Role-Based Access Control (RBAC):** JWT authentication with HTTP-only cookies and Bearer token support, scoped by `(email, role)` so Patient, Doctor, and Admin sessions remain strictly isolated.
+- **Google OAuth & Secure Passwords:** Supports repeat Google sign-in per role, bcrypt password hashing, and first-time admin setup protection.
+- **Normalized MongoDB Atlas Architecture:** Automatically maintains **14 dedicated collections** inside the `medinova` database alongside a lightweight sync state anchor for cross-instance consistency on Vercel:
+  - `users`, `doctors`, `departments`, `appointments`, `payments`, `prescriptions`, `lab_reports`, `applications`, `tickets`, `testimonials`, `vitals`, `whatsapp_logs`, `reminders`, `settings`
+- **AI Triage & Voice/Chat Booking Engine:** Powered by Gemini (`@google/genai`) with automatic Bangla/Banglish ↔ English detection, 18-department clinical fallback, slot reservation, and automatic 2-hour unpaid booking expiration (`sweepExpiredAppointments`) that releases slots automatically.
+- **Real-Time Events:** Server-Sent Events (`/api/events`) broadcast live updates for doctors, departments, slots, appointments, payments, tickets, and users.
+- **Integrations:** MongoDB Atlas, Google OAuth, Gemini AI, Stripe payments, and ImgBB uploads.
 
-## Test Accounts & Admin Setup
-- **Patient:** Register any account on `/login` (password: min 6 chars, 1 uppercase & 1 lowercase) or sign in with Google when `GOOGLE_CLIENT_ID` is configured.
-- **Doctor / Operator:** Register on `/doctor/login` with a BMDC registration number and clinic affiliation.
-- **Admin:** Visit `/admin/login` on first launch to claim the Admin password (locks immediately once claimed), or set `ADMIN_PASSCODE` in your server environment / `.env`.
+## Tech Stack
+- **Runtime:** Node.js (ESM) + Express 4 + TypeScript
+- **Database:** MongoDB Atlas via Mongoose 8
+- **Auth & Security:** `jsonwebtoken`, `bcryptjs`, `cors`
+- **AI & Payments:** `@google/genai`, `stripe`
+- **Bundler / Deploy:** `esbuild` → pre-bundled `api/index.js` on Vercel
 
-## Environment Variables (`.env`)
-Copy `.env.example` to `.env` and set only what you need:
+## Environment Variables
+Create a `.env` file (or configure in **Vercel → Project Settings → Environment Variables**):
 ```env
-GEMINI_API_KEY="YOUR_BILLED_GEMINI_API_KEY"
-MONGODB_URI="OPTIONAL_MONGODB_ATLAS_URI"
-STRIPE_SECRET_KEY="OPTIONAL_STRIPE_SECRET_KEY"
-GOOGLE_CLIENT_ID="OPTIONAL_GOOGLE_OAUTH_CLIENT_ID"
-VITE_GOOGLE_CLIENT_ID="OPTIONAL_GOOGLE_OAUTH_CLIENT_ID"
-IMGBB_API_KEY="OPTIONAL_IMGBB_API_KEY"
-ADMIN_PASSCODE="OPTIONAL_ADMIN_SETUP_PASSCODE"
+MONGODB_URI=mongodb+srv://<user>:<password>@<cluster>.mongodb.net/medinova
+JWT_SECRET=your_strong_jwt_secret
+GEMINI_API_KEY=your_gemini_api_key
+GOOGLE_CLIENT_ID=your_google_oauth_client_id
+STRIPE_SECRET_KEY=your_stripe_secret_key
+IMGBB_API_KEY=your_imgbb_api_key
+ALLOWED_ORIGINS=https://medi-nova-client-1x5n.vercel.app
 ```
 
-## Local Setup
+## Local Setup & Commands
 ```bash
+git clone https://github.com/Mohammad-Arifain-200/MediNova-Server.git
+cd MediNova-Server
 npm install
-npm run dev      # Express API + Vite on http://localhost:3000
-npm run build    # Production bundle (dist/ + server.js)
-npm start        # Run production server
 ```
 
-## Vercel Deployment Notes
-- `vercel.json` is preconfigured with SPA fallback rewrites so direct refreshes on `/login`, `/patient`, `/doctor`, `/admin`, `/specialists`, `/departments`, and `/assistant` never return 404.
-- All images live in `public/images/` so Vite serves them reliably on Vercel and production builds.
-- Configure your environment variables in the Vercel / Render project dashboard before deploying live.
+| Command | Purpose |
+| --- | --- |
+| `npm run dev` | Start dev server with watch mode (`tsx watch server.ts`) |
+| `npm start` | Run server directly (`tsx server.ts`) |
+| `npm run build` | Type-check server (`tsc --noEmit`) |
+| `npx esbuild server.ts --bundle --platform=node --format=esm --packages=external --outfile=api/index.js` | Rebuild pure JS serverless bundle for Vercel |
 
-## Core API Endpoints
-- `GET /api/health` — Service health check & integration readiness flags
-- `GET /api/events` — Real-time SSE live sync stream
-- `GET /api/departments` — List all clinical departments with live doctor counts
-- `GET /api/doctors` — Compound search (`q`, `department`, `city`, `mode`, `minFee`, `maxFee`, `sort`, `page`, `limit`)
-- `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/google`, `POST /api/auth/logout`, `GET /api/auth/me`
-- `GET /api/auth/admin/status`, `POST /api/auth/admin/setup`
-- `POST /api/appointments`, `PATCH /api/appointments/:id/status`, `POST /api/appointments/:id/cancel`
-- `POST /api/payments/init`, `POST /api/payments/stripe/session`, `POST /api/payments/stripe/verify`, `POST /api/payments/complete`
-- `GET /api/analytics/operator`, `GET /api/analytics/admin`
-- `POST /api/admin/doctors`, `POST /api/admin/departments`, `PATCH /api/admin/applications/:id`, `PATCH /api/admin/users/:id/role`
-- `POST /api/upload/avatar` — Authenticated ImgBB upload proxy
-- `POST /api/ai/triage` — Server-side Gemini AI Health Assistant
+## Key API Groups
+- `GET /api/health` — Database, collection counts, and integration readiness flags
+- `GET /api/events` — Real-time SSE stream
+- `POST /api/auth/register`, `/api/auth/login`, `/api/auth/google`, `/api/auth/logout`, `GET /api/auth/me`
+- `GET /api/doctors`, `GET /api/departments`
+- `GET/POST/PATCH /api/appointments` & status/payment/refund routes
+- `GET/POST/PATCH/DELETE /api/admin/*` — Admin verification, departments, users, analytics, tickets
+- `POST /api/ai/guide`, `POST /api/ai/triage` — Bilingual health guidance & automated booking
+
+## License
+© 2026 MediNova. All rights reserved.
